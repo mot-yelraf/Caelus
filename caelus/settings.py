@@ -117,6 +117,10 @@ class AppSettings:
     metric_tile_style: str = "theme"
     metric_display_styles: dict[str, str] = field(default_factory=dict)
     retention_days: int = 366
+    auto_archive: bool = False
+    archive_timezone: str = ""
+    archive_sftp_enabled: bool = False
+    archive_sftp_url: str = ""
     export_format: str = "csv"
     windy_iframe_url: str = "https://embed.windy.com/embed2.html"
 
@@ -180,6 +184,11 @@ class AppSettings:
             return validate_gateway_url(str(value))
         if name == "windy_iframe_url":
             return validate_windy_iframe_url(str(value))
+        if name == "archive_sftp_url":
+            from caelus.archive_sftp import parse_sftp_destination
+            if isinstance(value, str) and not value.strip():
+                return ""
+            return parse_sftp_destination(value).url
         if name == "theme":
             return normalize_theme(value)
         if name == "language_mode":
@@ -252,7 +261,7 @@ class AppSettings:
             if not -limit <= numeric <= limit:
                 raise ValueError(f"must be between {-limit} and {limit}")
             return numeric
-        if name in {"use_ip_location", "gateway_enabled", "acurite_enabled", "wmr100_enabled", "davis_enabled"}:
+        if name in {"use_ip_location", "gateway_enabled", "acurite_enabled", "wmr100_enabled", "davis_enabled", "auto_archive", "archive_sftp_enabled"}:
             if not isinstance(value, bool):
                 raise TypeError("must be a boolean")
             return value
@@ -272,9 +281,11 @@ class AppSettings:
             if value not in {"none", "traditional", "piezo"}:
                 raise ValueError("unsupported Ecowitt rain source")
             return value
-        if name == "timezone":
+        if name in {"timezone", "archive_timezone"}:
             if not isinstance(value, str):
                 raise TypeError("must be a string")
+            if name == "archive_timezone" and not value:
+                return value
             try:
                 ZoneInfo(value)
             except Exception as exc:

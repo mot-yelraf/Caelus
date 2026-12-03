@@ -73,6 +73,26 @@ def make_app(task=None) -> FastAPI:
     return app
 
 
+def test_add_shortcut_opens_the_bundled_file_only_from_the_local_dashboard(monkeypatch, tmp_path):
+    app = make_app()
+    app.state.siri_shortcut = tmp_path / "Get Caelus Forecast.shortcut"
+    opened = []
+    monkeypatch.setattr("caelus.routes.open_shortcut", opened.append)
+    path = "/api/announcements/shortcut"
+    data = {"csrf_token": "test-token"}
+    local = TestClient(app, base_url="http://127.0.0.1", client=("127.0.0.1", 54321))
+    remote = TestClient(app, base_url="http://127.0.0.1", client=("192.0.2.1", 54321))
+
+    assert local.post(path).status_code == 403
+    assert remote.post(path, data=data).status_code == 403
+    assert local.post(path, data=data, headers={"Host": "example.test"}).status_code == 403
+    assert opened == []
+    response = local.post(path, data=data)
+    assert response.status_code == 200
+    assert response.json() == {"ok": True}
+    assert opened == [app.state.siri_shortcut]
+
+
 def test_dashboard_displays_zero_values() -> None:
     response = TestClient(make_app()).get("/")
 
@@ -360,7 +380,7 @@ def test_dashboard_includes_scene_themes_settings_modal_and_lunar_cycle() -> Non
     assert 'href="#moon"' not in response.text
     assert 'href="#conditions"' not in response.text
     assert 'href="#map"' not in response.text
-    assert response.text.count("data-graph-hours=") == 8
+    assert response.text.count("data-graph-hours=") == 10
     assert response.text.count("data-graph-metric") == 28
     assert "data-render-graph" not in response.text
     assert "6-day details" not in response.text
@@ -932,7 +952,7 @@ def test_full_screen_graph_enforces_four_metric_axes_contract() -> None:
     assert "function drawFullScreenGraph(" in script
     assert "earliestDataTime > requestedStartTime" in script
     assert "const endTime = startTime + requestedDuration;" in script
-    assert script.count("renderSelectedFullGraph();") == 3
+    assert 'data-graph-custom-dates' in template
     assert "let fullGraphRequestSequence = 0;" in script
     assert "requestSequence !== fullGraphRequestSequence" in script
     assert "if (graphDialog?.open && renderedGraphPayload)" in script

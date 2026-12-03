@@ -394,6 +394,17 @@ def verify_dashboard(page: Page, base_url: str) -> None:
         {"key": key, "status": {"enabled": True, "connected": True, "observation_fresh": fresh}}
         for key, fresh in receiving.items()
     ]}))
+    siri_shortcut = forecast_pane.get_by_role("button", name="Add Shortcut")
+    expect(siri_shortcut).to_be_visible()
+    shortcut_path = "**/api/announcements/shortcut"
+    page.route(shortcut_path, lambda route: route.fulfill(json={"ok": True}))
+    with page.expect_response(shortcut_path) as shortcut_response:
+        siri_shortcut.click()
+    assert shortcut_response.value.ok
+    assert shortcut_response.value.request.method == "POST"
+    assert shortcut_response.value.request.post_data == "csrf_token=playwright-test-token"
+    expect(siri_shortcut).to_be_enabled()
+    page.unroute(shortcut_path)
     forecast_pane.get_by_role("button", name="Add announcement").click()
     announcement = forecast_pane.locator("[data-announcement]")
     announcement_header.click()
@@ -474,6 +485,24 @@ def verify_dashboard(page: Page, base_url: str) -> None:
     page.locator("[data-open-graph]").click()
     graph = page.locator("#graphDialog")
     assert graph.evaluate("dialog => dialog.open")
+    expect(graph.get_by_role("button", name="90 Day")).to_be_visible()
+    expect(graph.get_by_role("button", name="1 Year")).to_be_visible()
+    custom_route = re.compile(r"/api/metrics/range\?.*start_date=")
+    page.route(custom_route, lambda route: route.fulfill(json={
+        "hours": 48, "generated_at": "2026-12-03T14:00:00Z", "range_end": "2026-11-03T07:00:00Z",
+        "timezone": "America/Denver", "customized": True,
+        "metrics": [{"key": "temperature", "label": "Outdoor temperature", "unit": "°F",
+                     "current": 45, "series": [{"timestamp": "2026-11-02T16:00:00Z", "value": 45}]}],
+    }))
+    graph.get_by_text("Custom dates", exact=True).click()
+    graph.get_by_label("Start date").fill("2026-11-01")
+    graph.get_by_label("End date").fill("2026-11-02")
+    with page.expect_request(custom_route) as history_request:
+        graph.get_by_role("button", name="Apply dates").click()
+    assert "start_date=2026-11-01" in history_request.value.url
+    assert "end_date=2026-11-02" in history_request.value.url
+    expect(graph.locator("#graphStageTitle")).to_have_text("Custom dates")
+    page.unroute(custom_route)
     page.locator("[data-close-graph]").click()
     assert not graph.evaluate("dialog => dialog.open")
 
@@ -534,9 +563,22 @@ def verify_metric_finishes(page: Page, base_url: str) -> None:
     data_pane = page.locator('[data-pane="data"]')
     expect(data_pane.get_by_role('link', name='Download CSV')).to_be_visible()
     expect(data_pane.get_by_label('Windy embed URL')).to_have_count(0)
+    auto_archive = data_pane.locator('[name="auto_archive"]')
+    expect(data_pane.get_by_text('Auto-archive readings', exact=True)).to_be_visible()
+    expect(data_pane.get_by_text('Save daily files locally and combine them into one weekly file at the end of Sunday.')).to_be_visible()
+    remote_copy = data_pane.locator('[name="archive_sftp_enabled"]')
+    expect(remote_copy).not_to_be_checked()
+    remote_copy.locator('xpath=..').click()
+    destination = data_pane.get_by_label('SFTP destination')
+    destination.fill('sftp://backup@server.example/weekly')
+    expect(auto_archive).not_to_be_checked()
+    auto_archive.locator('xpath=..').click()
     data_pane.locator('[name="retention_days"]').fill('180')
     page.locator('[data-save-pane="data"]').click()
     expect(page.locator('[data-settings-status]')).to_have_text('Data saved.')
+    expect(auto_archive).to_be_checked()
+    expect(remote_copy).to_be_checked()
+    expect(destination).to_have_value('sftp://backup@server.example/weekly')
     expect(page.locator('[data-windy-map]')).to_have_attribute('src', old_map)
     page.locator('[data-settings-pane="appearance"]').click()
     expect(map_field).to_have_value(map_url)

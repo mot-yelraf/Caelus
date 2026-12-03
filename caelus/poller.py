@@ -99,7 +99,8 @@ class GatewayPoller:
                 rain_counter_at=observation.rain_counter_at.isoformat() if observation.rain_counter_at else None,
             )
             self.data_logger.log_reading(timestamp, mapped)
-            self.data_logger.prune_readings(self.settings.retention_days)
+            if not getattr(self.settings, "auto_archive", False):
+                self.data_logger.prune_readings(self.settings.retention_days)
             return mapped
 
     def _add_rain_increment(

@@ -184,6 +184,33 @@ class DataLogger:
             columns = [description[0] for description in cursor.description]
         return [dict(zip(columns, row)) for row in rows]
 
+    def get_readings_between(self, start: str, end: str) -> list[dict[str, Any]]:
+        """Return exact stored rows in a half-open UTC interval."""
+        with closing(sqlite3.connect(self.db_path)) as connection:
+            connection.row_factory = sqlite3.Row
+            return [dict(row) for row in connection.execute(
+                "SELECT * FROM readings WHERE timestamp >= ? AND timestamp < ? ORDER BY timestamp",
+                (start, end),
+            )]
+
+    def oldest_reading_at(self) -> str | None:
+        """Return the oldest retained UTC timestamp, if the station has readings."""
+        with closing(sqlite3.connect(self.db_path)) as connection:
+            return connection.execute("SELECT MIN(timestamp) FROM readings").fetchone()[0]
+
+    def prune_archived_readings(self, rows: list[dict[str, Any]]) -> None:
+        """Delete unchanged archived snapshots while retaining the station's last reading."""
+        if not rows:
+            return
+        columns = tuple(rows[0])
+        comparisons = ['"{}" IS ?'.format(column.replace('"', '""')) for column in columns]
+        with closing(sqlite3.connect(self.db_path)) as connection, connection:
+            connection.executemany(
+                "DELETE FROM readings WHERE timestamp < (SELECT MAX(timestamp) FROM readings) AND "
+                + " AND ".join(comparisons),
+                (tuple(row[column] for column in columns) for row in rows),
+            )
+
     def export_readings(
         self,
         max_days: int,

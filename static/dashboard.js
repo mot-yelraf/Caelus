@@ -180,6 +180,7 @@ function displayClock(value, fallback) {
       pane.classList.toggle("is-active", active);
       pane.hidden = !active;
     });
+    if (name === "data") refreshArchiveStatus();
   }
 
   function openSettings() {
@@ -622,6 +623,20 @@ function displayClock(value, fallback) {
       playAnnouncements.disabled = false;
     }
   });
+  const siriShortcut = form.querySelector("[data-add-siri-shortcut]");
+  siriShortcut?.addEventListener("click", async () => {
+    siriShortcut.disabled = true;
+    try {
+      const response = await mutationFetch("/api/announcements/shortcut", {
+        method: "POST", body: new URLSearchParams({csrf_token: csrfToken}),
+      });
+      if (!response.ok) showToast(settingsStatus, t("Could not open the Siri shortcut."), true);
+    } catch (_error) {
+      showToast(settingsStatus, t("Could not open the Siri shortcut."), true);
+    } finally {
+      siriShortcut.disabled = false;
+    }
+  });
   const announcementEditor = form.querySelector("[data-announcement-editor]");
   const announcementValue = form.querySelector('[name="announcements"]');
   const announcementList = form.querySelector("[data-announcement-list]");
@@ -884,6 +899,30 @@ function displayClock(value, fallback) {
   }
   refreshStationConnections();
   window.setInterval(() => { if (dialog.open) refreshStationConnections(); }, 5000);
+
+  async function refreshArchiveStatus() {
+    const status = form.querySelector("[data-archive-status]");
+    const remote = form.querySelector("[data-archive-sftp-status]");
+    if (!dialog.open || !remote || remote.closest("[data-pane]").hidden) return;
+    try {
+      const response = await fetch("/api/archives/status", {cache: "no-store"});
+      if (!response.ok) throw new Error();
+      const result = await response.json();
+      const checkTime = (value) => new Date(value).toLocaleString(displayRegion, {timeZone: body.dataset.stationTimezone || "UTC"});
+      if (status) {
+        status.textContent = !result.enabled ? t("Auto-archiving is off.") : result.error ? t(result.error)
+          : result.last_success ? t("Last successful archive check: {time}", {time: checkTime(result.last_success)})
+          : t("Waiting for the first archive check.");
+      }
+      remote.textContent = !result.sftp_enabled ? t("SFTP copies are off.") : result.sftp_error ? t(result.sftp_error)
+        : result.sftp_last_success ? t("Last successful SFTP copy: {time}", {time: checkTime(result.sftp_last_success)})
+        : t("Waiting for a weekly archive to copy.");
+    } catch (_error) {
+      if (status) status.textContent = t("Archive status unavailable.");
+      remote.textContent = "";
+    }
+  }
+  window.setInterval(refreshArchiveStatus, 5000);
 
   document.querySelectorAll("[data-hourly-carousel]").forEach((carousel) => {
     const hours = Array.from(carousel.querySelectorAll("[data-hourly-index]"));
@@ -1330,12 +1369,14 @@ function displayClock(value, fallback) {
   const fullScreenGraph = graphDialog?.querySelector("[data-full-screen-graph]");
   const graphMetricInputs = Array.from(graphDialog?.querySelectorAll("[data-graph-metric]") || []);
   const graphRangeButtons = Array.from(graphDialog?.querySelectorAll("[data-graph-hours]") || []);
+  const graphCustomDates = graphDialog?.querySelector("[data-graph-custom-dates]");
   const graphSelectionCount = graphDialog?.querySelector("[data-graph-selection-count]");
   const graphSelectionStatus = graphDialog?.querySelector("[data-graph-selection-status]");
   const graphStageTitle = graphDialog?.querySelector("#graphStageTitle");
   const graphStageMeta = graphDialog?.querySelector("[data-graph-stage-meta]");
   const graphStageMessage = graphDialog?.querySelector("[data-graph-stage-message]");
   let selectedGraphHours = 24;
+  let selectedGraphDates = null;
   let renderedGraphPayload = null;
   let renderedGraphKeys = [];
   let fullGraphRequestSequence = 0;
@@ -1343,7 +1384,11 @@ function displayClock(value, fallback) {
   const graphRangeLabels = new Map([
     [1, t("Last hour")], [6, t("Last 6 hours")], [12, t("Last 12 hours")], [24, t("Last 24 hours")],
     [72, t("Last 3 days")], [168, t("Last 7 days")], [336, t("Last 14 days")], [696, t("Last 29 days")],
+    [2160, t("Last 90 days")], [8760, t("Last year")],
   ]);
+  function graphTitle(hours = selectedGraphHours, customized = Boolean(selectedGraphDates)) {
+    return customized ? t("Custom dates") : graphRangeLabels.get(Number(hours)) || t("{hours} hours", {hours});
+  }
 
   function updateGraphSelectionState(message = "") {
     const count = graphMetricInputs.filter((input) => input.checked).length;
@@ -1369,9 +1414,16 @@ function displayClock(value, fallback) {
   graphRangeButtons.forEach((button) => {
     button.addEventListener("click", () => {
       selectedGraphHours = Number(button.dataset.graphHours) || 24;
+      selectedGraphDates = null;
       graphRangeButtons.forEach((item) => item.setAttribute("aria-pressed", String(item === button)));
       renderSelectedFullGraph();
     });
+  });
+  graphCustomDates?.addEventListener("submit", (event) => {
+    event.preventDefault();
+    selectedGraphDates = Object.fromEntries(new FormData(graphCustomDates));
+    graphRangeButtons.forEach((button) => button.setAttribute("aria-pressed", "false"));
+    renderSelectedFullGraph();
   });
 
   function fullGraphValue(value, decimals) {
@@ -1441,7 +1493,7 @@ function displayClock(value, fallback) {
     const plotTop = 42;
     const plotBottom = height - 68;
     const axes = metrics.map((metric, index) => {
-      const points = (metric.series || []).map((point) => ({time: metricDate(point.timestamp).getTime(), value: Number(point.value)}))
+      const points = (metric.series || []).map((point) => ({time: metricDate(point.timestamp).getTime(), value: Number(point.value), day: point.day}))
         .filter((point) => Number.isFinite(point.time) && Number.isFinite(point.value));
       let minimum = points.length ? Math.min(...points.map((point) => point.value)) : 0;
       let maximum = points.length ? Math.max(...points.map((point) => point.value)) : 1;
@@ -1454,10 +1506,10 @@ function displayClock(value, fallback) {
       return {metric, points, minimum, maximum, side, sideIndex, axisX, color: metrics.length === 1 ? "#ffffff" : colors[index]};
     });
     const requestedDuration = Math.max(1, Number(payload.hours) || 24) * 60 * 60 * 1000;
-    const requestedEndTime = metricDate(payload.generated_at).getTime();
+    const requestedEndTime = metricDate(payload.range_end || payload.generated_at).getTime();
     const requestedStartTime = requestedEndTime - requestedDuration;
     const earliestDataTime = Math.min(...axes.flatMap((axis) => axis.points.map((point) => point.time)));
-    const startTime = Number.isFinite(earliestDataTime) && earliestDataTime > requestedStartTime
+    const startTime = !payload.customized && payload.hours <= 696 && Number.isFinite(earliestDataTime) && earliestDataTime > requestedStartTime
       ? earliestDataTime
       : requestedStartTime;
     const endTime = startTime + requestedDuration;
@@ -1473,7 +1525,7 @@ function displayClock(value, fallback) {
     context.fillStyle = "rgba(225,242,235,.66)";
     context.lineWidth = 1;
     const xTickCount = width < 1000 ? 5 : 8;
-    const dayTicks = fullGraphDayTicks(startTime, endTime, payload.timezone);
+    const dayTicks = payload.hours > 696 ? [] : fullGraphDayTicks(startTime, endTime, payload.timezone);
     const ticks = dayTicks.map((time) => ({time, isDay: true}));
     for (let tick = 0; tick <= xTickCount; tick += 1) {
       const time = startTime + (endTime - startTime) * tick / xTickCount;
@@ -1554,7 +1606,9 @@ function displayClock(value, fallback) {
       axis.points.forEach((point, pointIndex) => {
         const pointX = x(point.time);
         const pointY = y(point.value);
-        if (pointIndex === 0) context.moveTo(pointX, pointY);
+        const previous = axis.points[pointIndex - 1];
+        const hasGap = point.day && previous?.day && Date.parse(point.day) - Date.parse(previous.day) > 86400000;
+        if (!previous || hasGap) context.moveTo(pointX, pointY);
         else context.lineTo(pointX, pointY);
       });
       context.stroke();
@@ -1572,7 +1626,7 @@ function displayClock(value, fallback) {
       legendX += context.measureText(label).width + 42;
     });
     canvas.setAttribute("aria-label", t("{range} graph of {metrics}", {
-      range: graphRangeLabels.get(Number(payload.hours)) || t("{hours} hours", {hours: payload.hours}),
+      range: payload.customized ? t("Custom dates") : graphRangeLabels.get(Number(payload.hours)) || t("{hours} hours", {hours: payload.hours}),
       metrics: metrics.map((metric) => metric.label).join(", "),
     }));
   }
@@ -1584,7 +1638,7 @@ function displayClock(value, fallback) {
       renderedGraphPayload = null;
       renderedGraphKeys = [];
       if (fullScreenGraph) fullScreenGraph.width = fullScreenGraph.width;
-      if (graphStageTitle) graphStageTitle.textContent = graphRangeLabels.get(selectedGraphHours) || t("{hours} hours", {hours: selectedGraphHours});
+      if (graphStageTitle) graphStageTitle.textContent = graphTitle();
       if (graphStageMeta) graphStageMeta.textContent = t("No metrics selected");
       if (graphStageMessage) {
         graphStageMessage.hidden = false;
@@ -1599,20 +1653,22 @@ function displayClock(value, fallback) {
       graphStageMessage.textContent = t("Loading graph data…");
     }
     try {
-      const response = await fetch(stationUrl(`/api/metrics/range?hours=${selectedGraphHours}`), {cache: "no-store"});
-      if (!response.ok) throw new Error(t("Graph data is unavailable."));
+      const params = new URLSearchParams({hours: selectedGraphHours, metrics: selectedKeys.join(","), ...selectedGraphDates});
+      const response = await fetch(stationUrl(`/api/metrics/range?${params}`), {cache: "no-store"});
       const payload = await response.json();
+      if (!response.ok) throw new Error(t(typeof payload.detail === "string" ? payload.detail : "Graph data is unavailable."));
       if (requestSequence !== fullGraphRequestSequence) return;
       const metricsByKey = new Map((payload.metrics || []).map((metric) => [metric.key, {...metric, label: t(metric.label)}]));
       const selectedMetrics = selectedKeys.map((key) => metricsByKey.get(key)).filter(Boolean);
-      if (!selectedMetrics.length) throw new Error(t("No stored readings are available for the selected metrics."));
+      if (!selectedMetrics.length) throw new Error(t(payload.archive_warning || "No stored readings are available for the selected metrics."));
       renderedGraphPayload = payload;
       renderedGraphKeys = selectedMetrics.map((metric) => metric.key);
-      if (graphStageTitle) graphStageTitle.textContent = graphRangeLabels.get(Number(payload.hours)) || t("{hours} hours", {hours: payload.hours});
+      if (graphStageTitle) graphStageTitle.textContent = graphTitle(payload.hours, payload.customized);
       if (graphStageMeta) graphStageMeta.textContent = selectedMetrics.map((metric) => metric.label).join(" · ");
       if (graphStageMessage) graphStageMessage.hidden = true;
       drawFullScreenGraph(fullScreenGraph, selectedMetrics, payload);
-      updateGraphSelectionState(selectedMetrics.length < selectedKeys.length ? t("Metrics without stored readings were omitted.") : "");
+      updateGraphSelectionState(payload.archive_warning ? t(payload.archive_warning)
+        : selectedMetrics.length < selectedKeys.length ? t("Metrics without stored readings were omitted.") : "");
     } catch (error) {
       if (requestSequence === fullGraphRequestSequence && !silent && graphStageMessage) {
         graphStageMessage.hidden = false;

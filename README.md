@@ -236,6 +236,61 @@ use local message catalogs.
 See the [localization guide](docs/localization_support.md) for the full locale
 table and the implementation pattern for other projects.
 
+## Weekly observation archives
+
+Enable **Auto-archive readings** in **Settings → Data**, then select **Save Data**.
+At midnight Caelus stages the completed day in a local SQLite file. At midnight
+ending Sunday, it combines the previous Monday–Sunday daily files into one
+`caelus-YYYY-Www.sqlite` file. Each file contains all stations' readings under
+separate station keys. Caelus verifies the published weekly file before deleting
+the daily files it covers. A failed rollover keeps the daily files for retry.
+Caelus catches up at startup. Days and weeks use the station timezone saved when
+archiving was first enabled.
+
+The Data pane shows the archive folder and the last successful check. The
+default on macOS is `/Users/<username>/Caelus/data/archives` for a standard
+installation. Daily staging stays in `/Users/<username>/Caelus/data/archives/daily`.
+Copy the completed weekly files from the archive folder to your external storage. For Graphum
+to read files on another mounted drive, set `CAELUS_ARCHIVE_DIR` to that
+existing absolute directory and restart Caelus. Graphum combines archived and
+active readings for the selected station, including any daily files still in staging.
+It includes 90-day, one-year and
+custom date windows. Longer windows plot daily summaries from the full-resolution
+readings.
+
+The `archive_info` table records the week and its UTC boundaries. The `readings`
+table contains the station key, UTC timestamp, and original reading columns as a
+JSON payload. A completed file can be safely copied while Caelus is running.
+Late readings can update an earlier file, so copy that file again if its
+modification time changes.
+
+With archiving enabled, the retention setting controls which readings remain
+in the active database after Caelus publishes their weekly file. If archiving
+fails, affected readings stay active. Caelus also keeps each station's latest
+sample for current readings and rain-counter calculations. Disabling archiving
+restores ordinary retention cleanup, and Graphum can still read existing weekly files. For a
+complete backup, copy the active databases as well as the weekly archives.
+
+### Remote copies over SFTP
+
+To copy completed weekly files automatically, enable **Copy weekly archives over
+SFTP** in **Settings → Data**, enter a destination such as
+`sftp://backup@nas.example.com/caelus`, and select **Save Data**. Use an existing
+remote directory dedicated to this installation. The URL accepts an optional
+port and percent-encoded spaces in the folder path.
+
+Install the OpenSSH `sftp` client on the Caelus host. Configure an SSH key or
+SSH agent and verify the remote host key in `known_hosts` for the account that
+runs Caelus. The destination URL contains the remote username. Authentication
+comes from OpenSSH configuration, and host-key verification remains enabled.
+
+Caelus uploads new or revised weekly files under a `.part` name, reads back the
+copy to verify its SHA-256 checksum, then renames the verified file in place.
+The server must allow uploads, read-back, and renames within the destination
+directory. A revised week replaces the previous remote copy. Caelus retries
+unfinished transfers in the background and keeps daily files and local archive
+maintenance separate from SFTP. Data shows the last successful SFTP copy.
+
 ## Voice and scheduled announcements
 
 Open **Settings → Forecast**, expand **Voice**, and choose **None**, **Male**, or
@@ -270,6 +325,19 @@ Choose the speech language in **Settings → Appearance → Language & Region**.
 When you save **System**, Caelus remembers that browser’s language and region
 for scheduled speech and voice previews. Before the first Appearance save,
 announcements use US English. Speech generation runs locally.
+
+### Siri on macOS
+
+On macOS 13 or newer, the installer registers a local handler for announcement
+playback. In the Caelus app or at `http://127.0.0.1:8767` on the same Mac, open **Settings → Forecast → Announcements**
+and choose **Add Shortcut**. Caelus opens the complete shortcut for macOS to
+import. Approve the import if Shortcuts prompts you, then say **“Siri, get Caelus
+Forecast.”** Caelus plays the currently enabled announcements on the host in
+their saved order, using the same queue as the megaphone.
+
+The installer includes a prebuilt universal companion. Maintainers can rebuild
+it with `bash scripts/build_macos_shortcuts.sh` using full Xcode, and regenerate
+the signed workflow with `python3 scripts/build_macos_shortcut.py`.
 
 ## Location and forecast privacy
 
