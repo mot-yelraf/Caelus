@@ -347,7 +347,10 @@ def test_dashboard_includes_scene_themes_settings_modal_and_lunar_cycle() -> Non
     assert 'rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png"' in response.text
     assert 'name="apple-mobile-web-app-capable" content="yes"' in response.text
     assert 'name="apple-mobile-web-app-title" content="Caelus"' in response.text
-    assert response.text.count('<div class="pane-heading"><div><h3>') == 5
+    assert response.text.count('<div class="pane-heading"><div><h3>') == 4
+    assert re.findall(r'<details [^>]*data-forecast-section="([^"]+)"', response.text) == [
+        "source", "voice", "announcements",
+    ]
     for number in range(1, 6):
         assert f'<div class="pane-heading"><span>0{number}</span>' not in response.text
     assert "data-open-graph" in response.text
@@ -384,9 +387,11 @@ def test_dashboard_includes_scene_themes_settings_modal_and_lunar_cycle() -> Non
     assert conditions_position < map_position < moon_position < sensor_position
     assert 'class="glass-card map-card"' in response.text
     assert "Take your observations with you." not in response.text
-    data_pane = response.text.split('data-pane="data-map"', 1)[1]
+    data_pane = response.text.split('data-pane="data"', 1)[1]
     assert 'href="/export?format=csv"' in data_pane
     assert 'href="/export?format=json"' in data_pane
+    assert 'name="retention_days"' in data_pane
+    assert 'name="windy_iframe_url"' not in data_pane
     assert "Environmental decisions" not in response.text
     assert 'id="currentMoonDisk"' in response.text
     assert response.text.count("data-phase-moon") == 8
@@ -806,10 +811,10 @@ def test_metric_display_style_settings_contract() -> None:
     assert ">Gauge</option>" in response.text
     assert ".metric-style-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr))" in css
     assert ".metric-style-bulk { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr))" in css
-    assert response.text.count('class="appearance-section"') == 5
+    assert response.text.count('class="appearance-section"') == 6
     assert "<strong>Theme</strong>" in response.text
     assert "<strong>Metrics</strong>" in response.text
-    headings = ["Metrics", "Display Style", "Theme", "Metric Tile Style"]
+    headings = ["Metrics", "Display Style", "Theme", "Metric Tile Style", "Map"]
     positions = [response.text.index(f"<strong>{heading}</strong>") for heading in headings]
     assert positions == sorted(positions)
     for label in ("Theme", "Chrome", "Brass", "Brass + Mahogany"):
@@ -817,9 +822,9 @@ def test_metric_display_style_settings_contract() -> None:
     assert "<strong>Display Style</strong>" in response.text
     assert 'data-save-pane="appearance"' in response.text
     assert ".appearance-pane-scroll" in css
-    assert '.appearance-section summary::before { content: "▶";' in css
-    assert '.appearance-section[open] summary::before { content: "▼";' in css
-    assert ".appearance-section summary::after" not in css
+    assert '.appearance-section > summary::before { content: "▶";' in css
+    assert '.appearance-section[open] > summary::before { content: "▼";' in css
+    assert ".appearance-section > summary::after" not in css
     script = (root / "static" / "dashboard.js").read_text(encoding="utf-8")
     assert "function updateAllMetricStyles()" in script
     assert 'allMetricStyles?.addEventListener("change"' in script
@@ -1088,6 +1093,35 @@ def test_saved_location_and_forecast_render_without_restart(tmp_path, monkeypatc
     assert '<h1 id="station-title">Updated station</h1>' in dashboard
     assert '<span class="provider-label">open meteo</span>' in dashboard
     assert AppSettings.load().forecast_provider == "open_meteo"
+
+
+def test_appearance_saves_the_windy_url_independently_of_data(tmp_path, monkeypatch):
+    monkeypatch.setattr(AppSettings, "settings_path", tmp_path / "settings.json")
+    app = make_app()
+    client = TestClient(app)
+    token = {"csrf_token": "test-token"}
+    url = "https://embed.windy.com/embed2.html?zoom=9"
+    response = client.post("/settings", data={
+        **token, "settings_pane": "appearance", "windy_iframe_url": url, "retention_days": "35",
+    })
+    assert response.json() == {"ok": True, "pane": "appearance"}
+    assert AppSettings.load().windy_iframe_url == url
+    assert AppSettings.load().retention_days == 366
+    assert 'data-windy-map src="https://embed.windy.com/embed2.html?zoom=9&amp;' in client.get("/").text
+
+    invalid = client.post("/settings", data={
+        **token, "settings_pane": "appearance", "windy_iframe_url": "https://example.com/embed2.html", "theme": "desert",
+    })
+    assert invalid.status_code == 422
+    assert AppSettings.load().theme == "garden"
+    assert AppSettings.load().windy_iframe_url == url
+
+    data = client.post("/settings", data={
+        **token, "settings_pane": "data", "windy_iframe_url": "https://example.com/embed2.html", "retention_days": "35",
+    })
+    assert data.json() == {"ok": True, "pane": "data"}
+    assert AppSettings.load().retention_days == 35
+    assert AppSettings.load().windy_iframe_url == url
 
 
 def test_safari_home_screen_icon_uses_full_size_app_artwork():

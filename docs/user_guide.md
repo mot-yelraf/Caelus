@@ -6,7 +6,7 @@ Caelus is a local weather dashboard and history service for Ecowitt LAN gateways
 
 This guide is for day-to-day users. You do not need to understand Python, FastAPI, or SQLite to operate Caelus.
 
-The dashboard overview screenshot was updated from a running Caelus station on October 25, 2026, and includes Feels Like, Wind Chill, and the compact forecast labels. The full-dashboard screenshot was captured on October 19, 2026, before those additions. The Location screenshot was updated on November 19, 2026, using the current interface with controlled example data. Other dashboard screenshots and the Data & Map settings screenshot were updated on September 30, 2026. The Station overview, Ecowitt, AcuRite, Oregon Scientific, and Davis screenshots were updated on November 19, 2026, using controlled example data; they do not represent live hardware validation. Other screenshots, including the Mobile Operation graphics, were captured on September 9, 2026. The Location and Station screenshots use example coordinates and a documentation-only gateway address; enter your own values during setup. Your location, readings, gateway model, forecast, lunar view, and available metrics will differ.
+The dashboard overview screenshot was updated from a running Caelus station on October 25, 2026, and includes Feels Like, Wind Chill, and the compact forecast labels. The full-dashboard screenshot was captured on October 19, 2026, before those additions. The Location screenshot was updated on November 19, 2026, using the current interface with controlled example data. Other dashboard screenshots were updated on September 30, 2026. The Station overview, Ecowitt, AcuRite, Oregon Scientific, and Davis screenshots were updated on November 19, 2026, using controlled example data; they do not represent live hardware validation. Other screenshots, including the Mobile Operation graphics, were captured on September 9, 2026. The Location and Station screenshots use example coordinates and a documentation-only gateway address; enter your own values during setup. Your location, readings, gateway model, forecast, lunar view, and available metrics will differ.
 
 ## Open Caelus
 
@@ -299,21 +299,23 @@ Caelus converts accepted images to 1920 x 1080 WebP files and creates 480 x 270 
 
 Select **Delete** beside a collection to remove that collection and its generated images. If the deleted collection is active, Caelus immediately falls back to Mountain Garden and saves that fallback. Deletion cannot be undone except by restoring a backup or recreating the theme.
 
-### Data & Map
+The collapsible **Map** section is at the bottom of **Appearance**. The **Windy
+embed URL** must use `https://embed.windy.com/embed2.html`. Caelus adds the
+saved station coordinates and marker to the displayed map. Select **Save Appearance**
+to apply a change.
 
-![Data and map settings](screenshots/settings-data-map.png)
+### Data
 
 - **Retention** accepts 30 to 366 elapsed days. Successful gateway polls prune readings older than this window.
 - **Download Data** contains **Download CSV** and **Download JSON** buttons. Select a format to download observations in the saved retention window. CSV is intended for spreadsheets; JSON provides a machine-readable object structure. There is no default-format selector.
-- **Windy embed URL** must remain the supported secure endpoint: `https://embed.windy.com/embed2.html`. Caelus adds the saved station coordinates and marker when it builds the displayed URL.
 
-Select **Save Map** to apply changes to retention and the Windy embed URL. Download buttons start an export immediately; they do not save pending settings changes. Save a changed retention value before downloading if you want that new window applied.
+Select **Save Data** to apply changes to retention. Download buttons start an export immediately using the saved retention window.
 
 ## Dashboard Overview
 
 On a wide screen, the first row contains **Current readings**, **Today’s forecast**, and **Sunlight today**. The next row places **Regional radar** on the left and **Lunar Calendar** on the right in equal-width tiles. Together they span the same width as the four-column **24-hour sensor metrics** rows below. Narrow screens stack the tiles vertically.
 
-Exports are available under **Settings > Data & Map > Download Data**; there is no separate Weather Archive tile.
+Exports are available under **Settings > Data > Download Data**.
 
 The overview at the start of this guide shows the first sensor row; additional sensor rows continue below. [View the full dashboard](screenshots/dashboard-full.png), which ends after Sensor Metrics without a Weather Archive tile.
 
@@ -433,7 +435,7 @@ Connect the phone to that LAN's Wi-Fi, then open Caelus in its browser or from t
 ### Mobile Settings
 
 1. Tap the **Settings gear** to the right of the title. Settings opens on **Location**, with the Caelus version shown at the top.
-2. Swipe the **menu row horizontally** to reach Station, Forecast, Appearance, and Data & Map. Tap a menu choice to open its pane.
+2. Swipe the **menu row horizontally** to reach Station, Forecast, Appearance, and Data. Tap a menu choice to open its pane.
 3. Scroll **within the pane** to reach its fields and controls. Edit the values, then tap that pane's **Save** button. Each pane saves independently; Station uses **Find Sensors**, then **Save Gateway**.
 4. Look for the confirmation or warning toast at the top center of the dialog. Messages disappear after five seconds. A successful save refreshes the dashboard and keeps the current pane open.
 5. Tap the **X** at the top right to close Settings. Closing does not save pending edits, and an unsaved theme preview returns to the saved theme.

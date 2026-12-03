@@ -14,6 +14,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Resp
 
 from caelus import __version__
 from caelus.acurite_models import CONSOLE_PROFILES, console_profile
+from caelus.announcements import WEEKDAYS, announcement_locale, station_metric_options
 from caelus.wmr100 import MODELS as WMR100_MODELS
 from caelus.davis import BAUD_RATES as DAVIS_BAUD_RATES
 from caelus.astronomy import astronomy_context
@@ -35,6 +36,7 @@ from caelus.settings import (
 )
 from caelus.units import convert_reading, display_unit_for
 from caelus.weather_translation import ALERT_TRANSLATION_FIELDS, TARGETS
+from caelus.speech import render_speech
 from caelus.theme_manager import (
     MAX_THEME_IMAGES,
     MAX_UPLOAD_BYTES,
@@ -103,6 +105,8 @@ def reading_for_display(
 
 
 def register_routes(app: FastAPI) -> None:
+    voice_preview_lock = asyncio.Lock()
+
     def station_runtime(request: Request, key: str | None = None):
         """Resolve station selection per request, never through mutable global UI state."""
         stations = getattr(app.state, "stations", {})
@@ -221,6 +225,8 @@ def register_routes(app: FastAPI) -> None:
                     for field in ("temperature", "feels_like", "wind_chill", "pressure", "indoor_absolute_pressure", "wind_speed", "wind_gust", "rain_total")
                 },
                 "metric_display_options": metric_display_options(),
+                "announcement_stations": station_metric_options(getattr(app.state, "stations", {}), with_status=True),
+                "announcement_weekdays": WEEKDAYS,
                 "custom_themes": manager.list_themes(),
                 "theme_palettes": manager.palettes(),
                 "custom_theme_styles": custom_theme_styles,
@@ -309,6 +315,7 @@ def register_routes(app: FastAPI) -> None:
 
     @app.post("/settings")
     async def save_settings(
+        request: Request,
         settings_pane: str = Form("all"),
         gateway_url: str | None = Form(None),
         poll_interval_seconds: int | None = Form(None),
@@ -320,6 +327,8 @@ def register_routes(app: FastAPI) -> None:
         use_ip_location: bool | None = Form(None),
         timezone_name: str | None = Form(None),
         forecast_provider: str | None = Form(None),
+        announcement_voice: str | None = Form(None),
+        announcements: str | None = Form(None),
         theme: str | None = Form(None),
         language_mode: str | None = Form(None),
         unit_system: str | None = Form(None),
@@ -332,7 +341,7 @@ def register_routes(app: FastAPI) -> None:
     ) -> Response:
         if not secrets.compare_digest(csrf_token, app.state.csrf_token):
             raise HTTPException(status_code=403, detail="invalid CSRF token")
-        allowed_panes = {"all", "station", "location", "forecast", "appearance", "data-map"}
+        allowed_panes = {"all", "station", "location", "forecast", "appearance", "data", "data-map"}
         if settings_pane not in allowed_panes:
             raise HTTPException(status_code=422, detail="unknown settings pane")
 
@@ -380,9 +389,22 @@ def register_routes(app: FastAPI) -> None:
                 candidate.forecast_provider = normalize_forecast_provider(
                     forecast_provider or candidate.forecast_provider
                 )
+                if announcement_voice is not None:
+                    candidate.announcement_voice = AppSettings._validate_value("announcement_voice", announcement_voice)
+                if announcements is not None:
+                    rules = AppSettings._validate_value("announcements", json.loads(announcements))
+                    options = {item["key"]: {spec.key for spec in item["metrics"]}
+                               for item in station_metric_options(getattr(app.state, "stations", {}))}
+                    if any(not set(keys) <= options.get(station, set())
+                           for rule in rules for station, keys in rule["stations"].items()):
+                        raise ValueError("Choose supported station metrics.")
+                    candidate.announcements = rules
             if settings_pane in {"all", "appearance"}:
                 if language_mode is not None:
                     candidate.language_mode = AppSettings._validate_value("language_mode", language_mode)
+                    candidate.announcement_locale = resolve_display_locale(
+                        candidate.language_mode, request.headers.get("accept-language", ""),
+                    ).region
                 requested_theme = normalize_theme(theme or candidate.theme)
                 candidate.theme = (
                     theme_manager().normalize_selection(requested_theme)
@@ -403,7 +425,7 @@ def register_routes(app: FastAPI) -> None:
                     candidate.metric_display_styles = AppSettings._validate_value(
                         "metric_display_styles", json.loads(metric_display_styles)
                     )
-            if settings_pane in {"all", "data-map"}:
+            if settings_pane in {"all", "data", "data-map"}:
                 next_export = export_format or candidate.export_format
                 if next_export not in ALLOWED_EXPORT_FORMATS:
                     raise ValueError("unsupported export format")
@@ -411,9 +433,9 @@ def register_routes(app: FastAPI) -> None:
                     max(30, retention_days if retention_days is not None else candidate.retention_days), 366
                 )
                 candidate.export_format = next_export
-                candidate.windy_iframe_url = validate_windy_iframe_url(
-                    windy_iframe_url or candidate.windy_iframe_url
-                )
+            # Accept the former combined pane for clients using an older dashboard.
+            if settings_pane in {"all", "appearance", "data-map"} and windy_iframe_url is not None:
+                candidate.windy_iframe_url = validate_windy_iframe_url(windy_iframe_url or candidate.windy_iframe_url)
         except (json.JSONDecodeError, TypeError, ValueError) as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
 
@@ -422,9 +444,51 @@ def register_routes(app: FastAPI) -> None:
         await asyncio.to_thread(
             save_settings_changes, settings, changes, getattr(app.state, "station_lock", None)
         )
+        scheduler = getattr(app.state, "announcement_scheduler", None)
+        if scheduler is not None and changes.keys() & {"announcements", "announcement_voice", "timezone"}:
+            scheduler.refresh_schedule()
         if settings_pane != "all":
             return JSONResponse({"ok": True, "pane": settings_pane})
         return RedirectResponse(url="/", status_code=303)
+
+    @app.post("/api/announcements/play", status_code=202)
+    async def play_announcements(csrf_token: str = Form("")) -> dict[str, int]:
+        """Queue enabled announcements for playback through the host audio output."""
+        if not secrets.compare_digest(csrf_token.encode(), app.state.csrf_token.encode()):
+            raise HTTPException(status_code=403, detail="invalid CSRF token")
+        scheduler = getattr(app.state, "announcement_scheduler", None)
+        if scheduler is None:
+            raise HTTPException(status_code=503, detail="Announcement playback unavailable.")
+        try:
+            queued = scheduler.enqueue_enabled()
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except RuntimeError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        if queued is None:
+            raise HTTPException(status_code=409, detail="Announcements are already queued or playing.")
+        return {"queued": queued}
+
+    @app.post("/api/announcements/preview")
+    async def preview_announcement(voice: str = Form(...), csrf_token: str = Form("")) -> Response:
+        """Render a fixed voice test in the language used for scheduled announcements."""
+        if not secrets.compare_digest(csrf_token.encode(), app.state.csrf_token.encode()):
+            raise HTTPException(status_code=403, detail="invalid CSRF token")
+        if voice_preview_lock.locked():
+            raise HTTPException(status_code=409, detail="A voice test is already running.")
+        locale = announcement_locale(app.state.settings)
+        try:
+            async with voice_preview_lock:
+                clip, engine = await asyncio.to_thread(
+                    render_speech, f"Caelus. {locale.translate('Today’s forecast')}.", locale, voice,
+                )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        except RuntimeError as exc:
+            logger.warning("Voice preview failed: %s", exc)
+            # Detailed diagnostics can include on-device paths from the engines.
+            raise HTTPException(status_code=503, detail="Voice unavailable. Check the speech engines on the Caelus host.") from exc
+        return Response(clip, media_type="audio/wav", headers={"Cache-Control": "no-store", "X-Speech-Engine": engine})
 
     @app.post("/api/location/detect")
     async def detect_location(csrf_token: str = Form("")) -> Response:

@@ -108,7 +108,8 @@ For illustrated setup and operating instructions, see the
 - Immersive current-conditions dashboard with wind, rain, atmosphere, indoor
   metrics, and a Windy iframe map
 - Full-width Windy map that defaults to radar and remains interaction-locked
-  until deliberately activated, so page scrolling is not captured accidentally
+  until deliberately activated, so page scrolling is not captured accidentally.
+  Configure its embed URL under **Settings → Appearance → Map**.
 - Responsive 24-hour cards for every valid stored Ecowitt metric, with local
   three-hour graph ticks and complete-window minimum, average, and maximum stats
 - Appearance settings are ordered Metrics, Display Style, Theme, and Metric Tile
@@ -234,6 +235,41 @@ use local message catalogs.
 
 See the [localization guide](docs/localization_support.md) for the full locale
 table and the implementation pattern for other projects.
+
+## Voice and scheduled announcements
+
+Open **Settings → Forecast**, expand **Voice**, and choose **None**, **Male**, or
+**Female**. **Test voice** plays a preview in your browser and shows which engine
+generated it. Caelus uses macOS `say` when a matching installed voice can render
+the clip, with eSpeak NG as an optional fallback. Linux, Raspberry Pi, and Windows
+use eSpeak NG, installed separately on the Caelus host. Scheduled playback on
+Linux and Raspberry Pi also needs `paplay` or `aplay` and an audio output the
+Caelus process can access.
+
+Expand **Announcements** in the same Forecast pane to add named schedules and
+enable them individually. Choose the station-local time and days of the week,
+then select the current station-local time, the configured location, today’s
+forecast, up to 24 hours of forecast periods, up to six daily forecasts starting
+tomorrow, daylight duration, lunar phase, or current metrics from one or more
+stations. Select **Save Forecast** to apply your changes.
+Caelus speaks the available forecast periods and skips missing or stale station
+readings. The metric picker shows supported primary measurements for stations
+currently receiving data. Saved selections resume when a station reports again.
+
+Scheduled announcements play through the Caelus host’s default audio output,
+even with the dashboard closed. Each announcement plays once at its scheduled
+local date and time. You can move it to a later time and hear it again that day.
+Saving an announcement for the current minute can play it immediately.
+If Caelus is stopped, or the local time is skipped when clocks move forward,
+Caelus skips that occurrence. Use **None** to pause all announcements.
+
+Select the megaphone beside **Personal weather station** to play all enabled
+announcements on the host in their saved order. This leaves scheduled runs in place.
+
+Choose the speech language in **Settings → Appearance → Language & Region**.
+When you save **System**, Caelus remembers that browser’s language and region
+for scheduled speech and voice previews. Before the first Appearance save,
+announcements use US English. Speech generation runs locally.
 
 ## Location and forecast privacy
 

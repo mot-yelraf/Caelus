@@ -9,6 +9,7 @@ from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from caelus.settings import AppSettings
+from caelus.announcements import AnnouncementScheduler
 from caelus.theme_manager import ThemeManager
 from caelus.data_logger import DataLogger
 from caelus.adapters import EcowittAdapter
@@ -62,10 +63,12 @@ def create_app(*, weather_adapter: WeatherAdapter | None = None) -> FastAPI:
                 except Exception:
                     logger.exception("Startup location lookup failed; retaining configured location")
             initialization = asyncio.create_task(_initialize_optional_services(app))
+            app.state.announcement_scheduler.start()
             yield
         finally:
             # Finish in-flight settings work before releasing shared services.
             try:
+                await app.state.announcement_scheduler.stop()
                 if initialization is not None:
                     await initialization
             finally:
@@ -103,6 +106,7 @@ def create_app(*, weather_adapter: WeatherAdapter | None = None) -> FastAPI:
             app.state.station_setup = EcowittStationSetup(app.state.settings, weather_adapter.gateway, app.state.station_lock)
         app.state.poller = GatewayPoller(app)
     app.state.forecast_service = ForecastService(BASE_DIR.parent / "data" / "forecast.json")
+    app.state.announcement_scheduler = AnnouncementScheduler(app.state, BASE_DIR.parent / "data" / "announcements.db")
     translation_key = os.environ.get("CAELUS_TRANSLATION_API_KEY", "").strip()
     app.state.weather_translator = WeatherTranslator(translation_key) if translation_key else None
     app.state.weather_climate_service = WeatherClimateService(BASE_DIR.parent / "data" / "weather_climate.json")

@@ -1,0 +1,87 @@
+<details class="appearance-section forecast-settings-section" data-forecast-section="voice">
+  <summary><span><strong id="forecastVoiceTitle">{{ t('Voice') }}</strong><small>{{ t('Save Appearance to set the announcement language.') }}</small></span></summary>
+  <div class="appearance-section-content">
+    <div class="forecast-voice-controls">
+      <div class="field">
+        <select name="announcement_voice" aria-labelledby="forecastVoiceTitle">
+          {% for value, label in [('none', 'None'), ('male', 'Male'), ('female', 'Female')] %}
+            <option value="{{ value }}"{% if settings.announcement_voice == value %} selected{% endif %}>{{ t(label) }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <button type="button" class="button-secondary" data-test-voice>{{ t('Test voice') }}</button>
+    </div>
+    <p class="field-hint" data-voice-status role="status"></p>
+    <audio data-voice-audio controls hidden aria-label="{{ t('Test voice') }}"></audio>
+  </div>
+</details>
+<details class="appearance-section forecast-settings-section" data-forecast-section="announcements" data-announcement-editor>
+  <summary><span><strong>{{ t('Announcements') }}</strong><small>{{ t('Schedules use the station’s time zone and play through the Caelus host’s audio output.') }}</small></span></summary>
+  <div class="appearance-section-content">
+    <input type="hidden" name="announcements" value="{{ settings.announcements | tojson | forceescape }}">
+    <div class="announcement-list" data-announcement-list></div>
+    <button type="button" class="button-secondary" data-add-announcement>{{ t('Add announcement') }}</button>
+    <template data-announcement-template>
+      <div class="announcement-rule" data-announcement>
+        <details data-announcement-disclosure>
+          <summary><span data-announcement-title></span><small data-announcement-schedule></small></summary>
+          <div class="announcement-rule-body">
+            <div class="announcement-fields">
+              <label class="field"><span>{{ t('Name') }}</span><input type="text" maxlength="80" required data-rule-name></label>
+              <label class="field"><span>{{ t('Time') }}</span><input type="time" required data-rule-time></label>
+            </div>
+            <fieldset>
+              <legend>{{ t('Time and location') }}</legend>
+              <div class="announcement-options">
+                <label class="announcement-check"><input type="checkbox" data-rule-switch="current_time"><span>{{ t('Current time') }}</span></label>
+                <label class="announcement-check"><input type="checkbox" data-rule-switch="location"><span>{{ t('Location') }}</span></label>
+              </div>
+            </fieldset>
+            <fieldset>
+              <legend>{{ t('Days of the week') }}</legend>
+              <div class="announcement-options">
+                {% for day in announcement_weekdays %}
+                  <label class="announcement-check"><input type="checkbox" data-rule-day="{{ loop.index0 }}"><span>{{ t(day) }}</span></label>
+                {% endfor %}
+              </div>
+            </fieldset>
+            <fieldset>
+              <legend>{{ t('What to announce') }}</legend>
+              <div class="announcement-options">
+                <label class="announcement-check"><input type="checkbox" data-rule-switch="today"><span>{{ t('Today’s forecast') }}</span></label>
+                <label class="announcement-check"><input type="checkbox" data-rule-switch="daylight"><span>{{ t('Sunlight today') }}</span></label>
+                <label class="announcement-check"><input type="checkbox" data-rule-switch="moon"><span>{{ t('Moon phase') }}</span></label>
+              </div>
+              <div class="announcement-fields">
+                <label class="field"><span>{{ t('Hourly forecast') }} <small>{{ t('Hours ahead') }}</small></span><select data-rule-hours>
+                  <option value="0">{{ t('None') }}</option>
+                  {% for count in range(1, 25) %}<option value="{{ count }}">{{ locale.number(count) }}</option>{% endfor %}
+                </select></label>
+                <label class="field"><span>{{ t('Daily forecast') }} <small>{{ t('Days ahead, starting tomorrow') }}</small></span><select data-rule-days>
+                  <option value="0">{{ t('None') }}</option>
+                  {% for count in range(1, 7) %}<option value="{{ count }}">{{ locale.number(count) }}</option>{% endfor %}
+                </select></label>
+              </div>
+            </fieldset>
+            <fieldset data-announcement-readings>
+              <legend>{{ t('Current readings') }}</legend>
+              {% for station in announcement_stations %}
+                <details class="announcement-station" data-announcement-station="{{ station.key }}"{% if not station.receiving %} hidden{% endif %}>
+                  <summary>{{ t(station.name) }} <span data-selected-metrics></span></summary>
+                  <div class="announcement-options" data-rule-station="{{ station.key }}">
+                    {% for metric in station.metrics %}
+                      <label class="announcement-check"><input type="checkbox" data-rule-metric="{{ metric.key }}"><span>{{ t(metric.label) }}</span></label>
+                    {% endfor %}
+                  </div>
+                </details>
+              {% endfor %}
+              <p class="field-hint" data-announcement-no-readings{% if announcement_stations | selectattr('receiving') | first %} hidden{% endif %}>{{ t('Waiting for fresh readings.') }}</p>
+            </fieldset>
+            <button type="button" class="button-secondary" data-remove-announcement>{{ t('Remove announcement') }}</button>
+          </div>
+        </details>
+        <label class="announcement-check announcement-enable"><input type="checkbox" data-rule-switch="enabled"><span>{{ t('Enabled') }}</span></label>
+      </div>
+    </template>
+  </div>
+</details>
