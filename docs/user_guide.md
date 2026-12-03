@@ -311,6 +311,10 @@ to apply a change.
 
 Select **Save Data** to apply changes to retention. Download buttons start an export immediately using the saved retention window.
 
+Enable **Auto-archive readings** before saving to preserve readings past the active retention window. Caelus stages each day locally at midnight. At midnight ending Sunday, it rolls up the previous Monday–Sunday files into one SQLite file and deletes the daily files once the weekly file is verified. Each weekly file contains full-resolution readings from all stations, with each station identified separately. Copy the completed weekly files from the folder shown in Data to external storage. Caelus retains daily files and unarchived active readings when a rollover fails. See the [archive setup and backup instructions](../README.md#weekly-observation-archives).
+
+Enable **Copy weekly archives over SFTP** to copy finished weekly files to a server or NAS. Enter an **SFTP destination** that includes the account, host, and absolute folder path, then select **Save Data**. See the [SSH setup and transfer details](../README.md#remote-copies-over-sftp).
+
 ## Dashboard Overview
 
 On a wide screen, the first row contains **Current readings**, **Today’s forecast**, and **Sunlight today**. The next row places **Regional radar** on the left and **Lunar Calendar** on the right in equal-width tiles. Together they span the same width as the four-column **24-hour sensor metrics** rows below. Narrow screens stack the tiles vertically.
@@ -406,7 +410,7 @@ Horizontal grid lines appear when a single metric is graphed. With multiple metr
 A single metric uses its color-zone background and a white trace. Multiple
 metrics retain distinct line colors on a shared neutral background.
 
-Choose a time window of 1, 6, 12, or 24 hours, or 3, 7, 14, or 29 days. Select up to four metrics. Caelus gives each selected measurement an independently labeled scale so values with different units can be compared over the same time period.
+Choose a preset from 1 hour to 1 year, or use **Custom dates** for a window of up to 366 days. Graphum combines active readings and weekly archives for the selected station and shows overlapping samples once. Longer windows show daily extremes, circular mean wind direction, and daily sums for interval rain. Select up to four metrics. Each metric has its own scale.
 
 The available list contains only metric types Caelus knows how to normalize; a selected metric can still have gaps when the gateway did not report it. Close the graph with the **X** button or Escape.
 

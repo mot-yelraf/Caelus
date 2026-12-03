@@ -3,7 +3,9 @@
 import math
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
+from itertools import groupby
 from typing import Any, Iterable
+from zoneinfo import ZoneInfo
 
 from caelus.units import convert_value, display_unit_for
 
@@ -251,6 +253,54 @@ def _timestamp(value: Any) -> datetime | None:
     if parsed.tzinfo is not None:
         parsed = parsed.astimezone(timezone.utc).replace(tzinfo=None)
     return parsed
+
+
+def build_daily_graph_metrics(
+    rows: Iterable[dict[str, Any]], zone: ZoneInfo, unit_system: str, pressure_unit: str,
+    keys: set[str],
+) -> list[dict[str, Any]]:
+    """Stream long history into daily extrema, circular wind means, and interval rain sums."""
+    specs = [spec for spec in WEATHER_METRICS if not keys or spec.key in keys]
+    series: dict[str, list] = {spec.key: [] for spec in specs}
+    latest = {}
+
+    def local_day(row: dict[str, Any]) -> str:
+        instant = datetime.fromisoformat(row["timestamp"]).replace(tzinfo=timezone.utc)
+        return instant.astimezone(zone).date().isoformat()
+
+    for day, group in groupby(rows, local_day):
+        readings = list(group)
+        for spec in specs:
+            points = []
+            for row in readings:
+                value = (
+                    calculate_outdoor_vpd(row.get("temperature"), row.get("humidity"))
+                    if spec.key == "vpd" else _finite_number(row.get(spec.key))
+                )
+                if value is not None:
+                    value = convert_value(spec.key, value, unit_system, pressure_unit)
+                    if spec.key in RAIN_METRIC_KEYS:
+                        value = max(0.0, value)
+                    points.append({"timestamp": row["timestamp"], "value": value, "day": day})
+            if not points:
+                continue
+            latest[spec.key] = points[-1]["value"]
+            if spec.key == "rain_increment":
+                series[spec.key].append({**points[-1], "value": sum(point["value"] for point in points)})
+            elif spec.key == "wind_dir":
+                mean = _series_stats(points, spec)["avg"]
+                if mean is not None:
+                    series[spec.key].append({**points[-1], "value": mean})
+            else:
+                low = min(points, key=lambda point: point["value"])
+                high = max(points, key=lambda point: point["value"])
+                series[spec.key].extend(sorted([low, high] if low != high else [low], key=lambda point: point["timestamp"]))
+    return [
+        {"key": spec.key, "label": spec.label, "decimals": spec.decimals, "series": series[spec.key],
+         "unit": spec.unit or display_unit_for(spec.key, unit_system, pressure_unit),
+         "current": round(latest[spec.key], spec.decimals)}
+        for spec in specs if series[spec.key]
+    ]
 
 
 def build_24_hour_metric_cards(

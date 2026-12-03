@@ -178,6 +178,7 @@ class BrowserTestWeatherTranslator:
 
 app.state.weather_translator = BrowserTestWeatherTranslator()
 app.state.csrf_token = "playwright-test-token"
+app.state.siri_shortcut = True
 app.mount("/static", StaticFiles(directory=str(ROOT / "static")), name="static")
 app.mount(
     "/theme-assets",

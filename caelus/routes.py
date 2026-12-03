@@ -2,8 +2,9 @@ import asyncio
 import json
 import logging
 import secrets
+import subprocess
 from dataclasses import asdict, fields, replace
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, Dict
@@ -25,7 +26,7 @@ from caelus.station import EcowittStationSetup, save_settings_changes
 from caelus.observations import METRIC_UNITS
 from caelus.location import resolve_ip_location
 from caelus.localization import resolve_display_locale
-from caelus.metrics import build_24_hour_metric_cards, metric_display_options
+from caelus.metrics import build_24_hour_metric_cards, build_daily_graph_metrics, metric_display_options
 from caelus.settings import (
     ALLOWED_EXPORT_FORMATS,
     AppSettings,
@@ -37,6 +38,7 @@ from caelus.settings import (
 from caelus.units import convert_reading, display_unit_for
 from caelus.weather_translation import ALERT_TRANSLATION_FIELDS, TARGETS
 from caelus.speech import render_speech
+from caelus.siri import open_shortcut
 from caelus.theme_manager import (
     MAX_THEME_IMAGES,
     MAX_UPLOAD_BYTES,
@@ -45,8 +47,20 @@ from caelus.theme_manager import (
     is_custom_theme_selection,
 )
 
-GRAPH_RANGE_HOURS = {1, 6, 12, 24, 72, 168, 336, 696}
+GRAPH_RANGE_HOURS = {1, 6, 12, 24, 72, 168, 336, 696, 2160, 8760}
 logger = logging.getLogger(__name__)
+LOCAL_DASHBOARD_HOSTS = {"localhost", "127.0.0.1", "::1"}
+
+
+def local_dashboard(request: Request) -> bool:
+    """Check that the browser is accessing the dashboard on this computer."""
+    return bool(
+        request.client
+        and request.client.host in LOCAL_DASHBOARD_HOSTS
+        and request.url.hostname in LOCAL_DASHBOARD_HOSTS
+    )
+
+
 FAVICON_SVG = (
     Path(__file__).resolve().parents[1]
     / "static"
@@ -194,7 +208,10 @@ def register_routes(app: FastAPI) -> None:
             {
                 "request": request,
                 "version": __version__,
+                "siri_shortcut": local_dashboard(request) and bool(getattr(app.state, "siri_shortcut", None)),
                 "settings": settings,
+                "archive_directory": app.state.archive_worker.archive.directory
+                if hasattr(app.state, "archive_worker") else None,
                 "locale": locale,
                 "t": locale.translate,
                 "translate_weather": locale.language in TARGETS and bool(getattr(app.state, "weather_translator", None)),
@@ -335,6 +352,9 @@ def register_routes(app: FastAPI) -> None:
         metric_tile_style: str | None = Form(None),
         metric_display_styles: str | None = Form(None),
         retention_days: int | None = Form(None),
+        auto_archive: bool | None = Form(None),
+        archive_sftp_enabled: bool | None = Form(None),
+        archive_sftp_url: str | None = Form(None),
         export_format: str | None = Form(None),
         windy_iframe_url: str | None = Form(None),
         csrf_token: str = Form(""),
@@ -433,6 +453,16 @@ def register_routes(app: FastAPI) -> None:
                     max(30, retention_days if retention_days is not None else candidate.retention_days), 366
                 )
                 candidate.export_format = next_export
+                if auto_archive is not None:
+                    candidate.auto_archive = auto_archive
+                    if auto_archive and not candidate.archive_timezone:
+                        candidate.archive_timezone = candidate.timezone
+                if archive_sftp_enabled is not None:
+                    candidate.archive_sftp_enabled = archive_sftp_enabled
+                if archive_sftp_url is not None or "archive_sftp_url" in await request.form():
+                    candidate.archive_sftp_url = AppSettings._validate_value("archive_sftp_url", archive_sftp_url or "")
+                if candidate.archive_sftp_enabled and not candidate.archive_sftp_url:
+                    raise ValueError("Enter an SFTP destination before enabling remote copies.")
             # Accept the former combined pane for clients using an older dashboard.
             if settings_pane in {"all", "appearance", "data-map"} and windy_iframe_url is not None:
                 candidate.windy_iframe_url = validate_windy_iframe_url(windy_iframe_url or candidate.windy_iframe_url)
@@ -447,9 +477,30 @@ def register_routes(app: FastAPI) -> None:
         scheduler = getattr(app.state, "announcement_scheduler", None)
         if scheduler is not None and changes.keys() & {"announcements", "announcement_voice", "timezone"}:
             scheduler.refresh_schedule()
+        archive_worker = getattr(app.state, "archive_worker", None)
+        if archive_worker is not None and changes.keys() & {"auto_archive", "retention_days", "archive_timezone"}:
+            archive_worker.refresh()
+        sftp_worker = getattr(app.state, "archive_sftp_worker", None)
+        if sftp_worker is not None and changes.keys() & {"archive_sftp_enabled", "archive_sftp_url"}:
+            sftp_worker.refresh(settings_changed=True)
         if settings_pane != "all":
             return JSONResponse({"ok": True, "pane": settings_pane})
         return RedirectResponse(url="/", status_code=303)
+
+    @app.post("/api/announcements/shortcut")
+    async def add_announcement_shortcut(request: Request, csrf_token: str = Form("")) -> dict[str, bool]:
+        """Open the bundled shortcut on the Mac running Caelus."""
+        if not local_dashboard(request) or not secrets.compare_digest(csrf_token.encode(), app.state.csrf_token.encode()):
+            raise HTTPException(status_code=403, detail="Local dashboard access required.")
+        shortcut = getattr(app.state, "siri_shortcut", None)
+        if shortcut is None:
+            raise HTTPException(status_code=404, detail="Could not open the Siri shortcut.")
+        try:
+            await asyncio.to_thread(open_shortcut, shortcut)
+        except (OSError, subprocess.SubprocessError) as exc:
+            logger.warning("Could not open the bundled Siri shortcut: %s", exc)
+            raise HTTPException(status_code=503, detail="Could not open the Siri shortcut.") from exc
+        return {"ok": True}
 
     @app.post("/api/announcements/play", status_code=202)
     async def play_announcements(csrf_token: str = Form("")) -> dict[str, int]:
@@ -716,25 +767,73 @@ def register_routes(app: FastAPI) -> None:
             ),
         }
 
+    @app.get("/api/archives/status")
+    async def archive_status() -> Response:
+        """Report weekly archive progress without running maintenance in a request."""
+        worker = getattr(app.state, "archive_worker", None)
+        sftp_worker = getattr(app.state, "archive_sftp_worker", None)
+        enabled = app.state.settings.auto_archive
+        return JSONResponse({
+            "enabled": enabled,
+            "last_success": worker.last_success if worker else None,
+            "error": worker.error if worker and enabled else None,
+            "sftp_enabled": app.state.settings.archive_sftp_enabled,
+            "sftp_last_success": sftp_worker.last_success if sftp_worker else None,
+            "sftp_error": sftp_worker.error if sftp_worker and app.state.settings.archive_sftp_enabled else None,
+        }, headers={"Cache-Control": "no-store"})
+
     @app.get("/api/metrics/range")
-    async def get_metric_range(request: Request, hours: int = 24) -> Dict[str, Any]:
-        """Return display-ready metric series for a supported graph window."""
+    async def get_metric_range(
+        request: Request, hours: int = 24, start_date: date | None = None,
+        end_date: date | None = None, metrics: str = "",
+    ) -> Dict[str, Any]:
+        """Read one station across live and archive storage for a bounded date range."""
         if hours not in GRAPH_RANGE_HOURS:
             raise HTTPException(status_code=422, detail="unsupported graph range")
+        customized = start_date is not None or end_date is not None
+        settings = replace(app.state.settings)
+        zone = ZoneInfo(settings.timezone)
         observed_at = datetime.now(timezone.utc)
-        rows = await asyncio.to_thread(
-            station_runtime(request).data_logger.get_readings_since,
-            observed_at - timedelta(hours=hours),
-        )
+        start, end = observed_at - timedelta(hours=hours), observed_at
+        if customized:
+            if (start_date is None or end_date is None or not 0 <= (end_date - start_date).days < 366
+                or start_date.year <= 1 or end_date.year >= 9999):
+                raise HTTPException(status_code=422, detail="Choose a date range of up to 366 days.")
+            start = datetime.combine(start_date, time.min, zone).astimezone(timezone.utc)
+            end = datetime.combine(end_date + timedelta(days=1), time.min, zone).astimezone(timezone.utc)
+        duration = (end - start).total_seconds() / 3600
+        runtime = station_runtime(request)
+        worker = getattr(app.state, "archive_worker", None)
+        errors: list[str] = []
+        keys = set(metrics.split(",")) if metrics else set()
+        if keys and (len(keys) > 4 or not keys <= {spec.key for spec in metric_display_options()}):
+            raise HTTPException(status_code=422, detail="Select up to four metrics.")
+
+        def graph_metrics() -> list[dict[str, Any]]:
+            if worker:
+                rows = worker.archive.history_windows(
+                    runtime.data_logger, runtime.key or settings.weather_adapter, start, end, settings, errors,
+                )
+            elif customized:
+                rows = runtime.data_logger.get_readings_between(
+                    start.replace(tzinfo=None).isoformat(), end.replace(tzinfo=None).isoformat(),
+                )
+            else:
+                rows = runtime.data_logger.get_readings_since(start)
+            if duration > 696:
+                return build_daily_graph_metrics(rows, zone, settings.unit_system, settings.pressure_unit, keys)
+            return build_24_hour_metric_cards(rows, settings.unit_system, settings.pressure_unit)
+
+        cards = await asyncio.to_thread(graph_metrics)
         return {
-            "hours": hours,
+            "hours": duration if customized else hours,
             "generated_at": observed_at.replace(microsecond=0).isoformat(),
-            "timezone": app.state.settings.timezone,
-            "metrics": build_24_hour_metric_cards(
-                rows,
-                app.state.settings.unit_system,
-                app.state.settings.pressure_unit,
-            ),
+            "range_start": start.isoformat(),
+            "range_end": end.isoformat(),
+            "customized": customized,
+            "timezone": settings.timezone,
+            "metrics": cards,
+            "archive_warning": errors[0] if errors else None,
         }
 
     @app.get("/api/weather-climate")

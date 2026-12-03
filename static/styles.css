@@ -405,6 +405,11 @@ a { color: inherit; }
 .graph-range-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.35rem; margin-top: 0.65rem; }
 .graph-range-grid button { min-height: 2.25rem; padding: 0.2rem; border: 1px solid #bdcec3; background: var(--surface-light); color: var(--surface-muted); font-size: 0.64rem; font-weight: 750; cursor: pointer; }
 .graph-range-grid button[aria-pressed="true"] { border-color: var(--surface-accent); background: var(--surface-accent); color: white; }
+.graph-custom-range { margin-top: 0.65rem; color: var(--surface-ink); font-size: 0.75rem; }
+.graph-custom-range summary { cursor: pointer; }
+.graph-custom-range form { display: grid; gap: 0.5rem; margin-top: 0.55rem; }
+.graph-custom-range form button { justify-self: start; }
+.archive-directory { font-weight: 500; overflow-wrap: anywhere; }
 .graph-metric-control { display: flex; flex-direction: column; min-height: 0; padding: 0.9rem 1rem 0; }
 .graph-control-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 0.5rem; padding-bottom: 0.55rem; }
 .graph-control-heading span { color: var(--surface-muted); font-size: 0.62rem; font-weight: 750; }

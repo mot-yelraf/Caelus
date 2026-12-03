@@ -1,6 +1,7 @@
 """Install per-user click-to-launch icons without starting Caelus."""
 
 import argparse
+import platform
 from pathlib import Path
 import plistlib
 import shlex
@@ -10,9 +11,32 @@ import sys
 
 from caelus import __version__
 from caelus.desktop import MACOS_LAUNCH_SERVICES, write_linux_app_launcher
+from caelus.siri import APPLE_SHORTCUT_COMPANION, SHORTCUT_INSTALL_NAME
 
 
 MACOS_LAUNCHER_ID = "weather.caelus.Caelus.launcher"
+MACOS_SHORTCUT_ID = "weather.caelus.Caelus.shortcuts"
+
+
+def write_macos_shortcut_companion(runtime_dir: Path) -> Path | None:
+    """Install and register the prebuilt App Intent without requiring Xcode on the host."""
+    major = platform.mac_ver()[0].partition(".")[0]
+    source = runtime_dir / APPLE_SHORTCUT_COMPANION
+    if not major.isdecimal() or int(major) < 13 or not source.is_dir():
+        return None
+    bundle = Path.home() / "Applications" / SHORTCUT_INSTALL_NAME
+    info = bundle / "Contents" / "Info.plist"
+    if bundle.is_symlink() or (bundle.exists() and (
+        not info.is_file() or plistlib.loads(info.read_bytes()).get("CFBundleIdentifier") != MACOS_SHORTCUT_ID
+    )):
+        raise FileExistsError(f"Refusing to overwrite another application: {bundle}")
+    shutil.copytree(source, bundle, dirs_exist_ok=True)
+    subprocess.run(
+        ["/usr/bin/codesign", "--force", "--sign", "-", "--identifier", MACOS_SHORTCUT_ID, str(bundle)],
+        check=True, capture_output=True, text=True,
+    )
+    subprocess.run([str(MACOS_LAUNCH_SERVICES), "-f", str(bundle)], check=True, capture_output=True, text=True)
+    return bundle
 
 
 def write_macos_app_launcher(runtime_dir: Path) -> Path:
@@ -97,6 +121,12 @@ def main() -> int:
             raise FileNotFoundError(f"Installed GUI launcher is missing: {runtime_dir}")
         if sys.platform == "darwin":
             path = write_macos_app_launcher(runtime_dir)
+            try:
+                companion = write_macos_shortcut_companion(runtime_dir)
+                if companion is not None:
+                    print(f"Mac Shortcuts companion: {companion}")
+            except (OSError, ValueError, plistlib.InvalidFileException, subprocess.CalledProcessError) as exc:
+                print(f"Optional Mac Shortcuts companion could not be installed: {exc}", file=sys.stderr)
         elif sys.platform.startswith("linux"):
             path = write_linux_app_launcher(runtime_dir)
         else:
