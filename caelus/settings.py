@@ -107,8 +107,11 @@ class AppSettings:
     location_source: str = ""
     location_provider: str = ""
     forecast_provider: str = "met_no"
+    announcement_voice: str = "none"
+    announcements: list[dict[str, Any]] = field(default_factory=list)
     theme: str = "garden"
     language_mode: str = "system"
+    announcement_locale: str = "en-US"
     unit_system: str = "imperial"
     pressure_unit: str = "auto"
     metric_tile_style: str = "theme"
@@ -183,6 +186,19 @@ class AppSettings:
             if not isinstance(value, str) or value not in {"english", "system"}:
                 raise ValueError("Unsupported display language")
             return value
+        if name == "announcement_locale":
+            from caelus.localization import PREFERENCE
+            if not isinstance(value, str) or not PREFERENCE.fullmatch(value) or value == "*":
+                raise ValueError("Invalid announcement language")
+            return value
+        if name == "announcement_voice":
+            from caelus.speech import VOICE_CHOICES
+            if value not in VOICE_CHOICES:
+                raise ValueError("Select None, Male, or Female for voice.")
+            return value
+        if name == "announcements":
+            from caelus.announcements import validate_announcements
+            return validate_announcements(value)
         if name == "unit_system":
             if value not in {"imperial", "metric"}:
                 raise ValueError("unsupported display unit system")

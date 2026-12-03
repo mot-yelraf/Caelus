@@ -29,7 +29,16 @@
 
     <main id="top" class="dashboard-shell">
       <section class="station-intro" aria-labelledby="station-title">
-        <div><p class="eyebrow">{{ t('Personal weather station') }}</p><h1 id="station-title">{{ settings.location_name or t('Your weather, alive.') }}</h1><p class="station-subtitle"><span class="station-state {{ 'is-live' if station.get('reporting') else 'is-waiting' }}" data-station-state><span class="status-dot" aria-hidden="true"></span><span data-station-state-label>{{ t('Station reporting' if station.get('reporting') else 'Station offline') }}</span></span> : <span data-observation-status>{% if latest %}{{ t('Last observation') }} <time datetime="{{ latest.get('timestamp', '') }}">{{ latest_observation_time }}</time>{% else %}{{ t('Waiting for the first gateway observation') }}{% endif %}</span></p></div>
+        <div>
+          <div class="station-intro-heading">
+            <p class="eyebrow">{{ t('Personal weather station') }}</p>
+            <button type="button" class="station-announcement-trigger" data-play-announcements aria-label="{{ t('Play announcements') }}" title="{{ t('Play announcements') }}">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10v4a2 2 0 0 0 2 2h5l8 4V4l-8 4H5a2 2 0 0 0-2 2Zm7-2v8m-5 0 1.4 5h3L8 16m13-6a3 3 0 0 1 0 4"/></svg>
+            </button>
+            <p class="station-announcement-status" data-announcement-status role="status"></p>
+          </div>
+          <h1 id="station-title">{{ settings.location_name or t('Your weather, alive.') }}</h1><p class="station-subtitle"><span class="station-state {{ 'is-live' if station.get('reporting') else 'is-waiting' }}" data-station-state><span class="status-dot" aria-hidden="true"></span><span data-station-state-label>{{ t('Station reporting' if station.get('reporting') else 'Station offline') }}</span></span> : <span data-observation-status>{% if latest %}{{ t('Last observation') }} <time datetime="{{ latest.get('timestamp', '') }}">{{ latest_observation_time }}</time>{% else %}{{ t('Waiting for the first gateway observation') }}{% endif %}</span></p>
+        </div>
       </section>
 
       <section class="conditions-row" id="conditions" aria-label="{{ t('Weather overview') }}">
@@ -229,7 +238,7 @@
         <header class="modal-header"><div><p class="eyebrow">Caelus {{ version | default(t('restart needed'), true) }}</p><h2 id="settingsTitle">{{ t('Settings') }}</h2></div><button class="icon-button" type="button" data-close-settings aria-label="{{ t('Close Settings') }}">×</button></header>
         <p class="settings-status" data-settings-status role="status"></p>
         <div class="modal-layout">
-          <div class="settings-sidebar"><nav class="settings-menu" aria-label="{{ t('Settings sections') }}" role="tablist" aria-orientation="vertical"><button type="button" class="settings-tab is-active" data-settings-pane="location">{{ t('Location') }}</button><button type="button" class="settings-tab" data-settings-pane="station">{{ t('Station') }}</button><button type="button" class="settings-tab" data-settings-pane="forecast">{{ t('Forecast') }}</button><button type="button" class="settings-tab" data-settings-pane="appearance">{{ t('Appearance') }}</button><button type="button" class="settings-tab" data-settings-pane="data-map">{{ t('Data & Map') }}</button></nav><img class="studio-mark" src="/static/peace-hill-studios-512.png" alt="Peace Hill Studios" width="512" height="512" /></div>
+          <div class="settings-sidebar"><nav class="settings-menu" aria-label="{{ t('Settings sections') }}" role="tablist" aria-orientation="vertical"><button type="button" class="settings-tab is-active" data-settings-pane="location">{{ t('Location') }}</button><button type="button" class="settings-tab" data-settings-pane="station">{{ t('Station') }}</button><button type="button" class="settings-tab" data-settings-pane="forecast">{{ t('Forecast') }}</button><button type="button" class="settings-tab" data-settings-pane="appearance">{{ t('Appearance') }}</button><button type="button" class="settings-tab" data-settings-pane="data">{{ t('Data') }}</button></nav><img class="studio-mark" src="/static/peace-hill-studios-512.png" alt="Peace Hill Studios" width="512" height="512" /></div>
           <div class="settings-content">
             <section class="settings-pane" data-pane="station" hidden>
               <div class="pane-heading"><div><h3>{{ t('Weather stations') }}</h3><p>{{ t('Connect one or more stations. Each keeps its own readings and history.') }}</p></div></div>
@@ -308,7 +317,18 @@
               </div>
               <div class="location-actions"><button class="detect-location-button" type="button" data-detect-location title="{{ t('Sends the server\'s public IP to ipapi.co or ipwho.is for an approximate location.') }}">{{ t('⌖ Detect & fill from IP') }}</button><button class="button-primary" type="button" data-save-pane="location">{{ t('Save Location') }}</button></div>
             </section>
-            <section class="settings-pane" data-pane="forecast" hidden><div class="pane-heading"><div><h3>{{ t('Forecast source') }}</h3></div></div><div class="provider-picker">{% for value, label, detail in [('met_no','MET Norway','Global nine-day location forecast.'),('open_meteo','Open-Meteo','Global best-match weather models.'),('us','US · NWS','National Weather Service; US locations only.')] %}<label class="provider-option"><input type="radio" name="forecast_provider" value="{{ value }}" {% if settings.forecast_provider == value %}checked{% endif %}/><span><strong>{{ t(label) }}</strong><small>{{ t(detail) }}</small></span></label>{% endfor %}</div><div class="pane-actions"><button type="button" data-save-pane="forecast">{{ t('Save Forecast') }}</button></div></section>
+            <section class="settings-pane" data-pane="forecast" hidden>
+              <div class="appearance-sections">
+                <details class="appearance-section forecast-settings-section" data-forecast-section="source">
+                  <summary><strong>{{ t('Forecast source') }}</strong></summary>
+                  <div class="appearance-section-content">
+                    <div class="provider-picker">{% for value, label, detail in [('met_no','MET Norway','Global nine-day location forecast.'),('open_meteo','Open-Meteo','Global best-match weather models.'),('us','US · NWS','National Weather Service; US locations only.')] %}<label class="provider-option"><input type="radio" name="forecast_provider" value="{{ value }}" {% if settings.forecast_provider == value %}checked{% endif %}/><span><strong>{{ t(label) }}</strong><small>{{ t(detail) }}</small></span></label>{% endfor %}</div>
+                  </div>
+                </details>
+                {% include "forecast_announcements.html" %}
+              </div>
+              <div class="pane-actions"><button type="button" data-save-pane="forecast">{{ t('Save Forecast') }}</button></div>
+            </section>
             <section class="settings-pane appearance-pane" data-pane="appearance" hidden>
               <div class="appearance-pane-scroll">
                 <div class="pane-heading"><div><h3>{{ t('Choose your world') }}</h3></div></div>
@@ -348,11 +368,17 @@
                     <summary><span><strong>{{ t('Metric Tile Style') }}</strong><small>{{ t('Choose the finish for all metric tiles.') }}</small></span></summary>
                     <div class="appearance-section-content"><label class="field"><span>{{ t('Tile finish') }}</span><select name="metric_tile_style">{% for value, label in [('theme','Theme'),('chrome','Chrome'),('brass','Brass'),('brass_mahogany','Brass + Mahogany')] %}<option value="{{ value }}" {% if settings.metric_tile_style == value %}selected{% endif %}>{{ t(label) }}</option>{% endfor %}</select></label></div>
                   </details>
+                  <details class="appearance-section">
+                    <summary><strong>{{ t('Map') }}</strong></summary>
+                    <div class="appearance-section-content">
+                      <label class="field"><span>{{ t('Windy embed URL') }}</span><input type="url" name="windy_iframe_url" value="{{ settings.windy_iframe_url }}" required /></label>
+                    </div>
+                  </details>
                 </div>
                 <div class="pane-actions"><button type="button" data-save-pane="appearance">{{ t('Save Appearance') }}</button></div>
               </div>
             </section>
-            <section class="settings-pane" data-pane="data-map" hidden><div class="pane-heading"><div><h3>{{ t('History & map') }}</h3></div></div><div class="field-grid"><label class="field"><span>{{ t('Retention') }}</span><div class="input-unit"><input type="number" name="retention_days" min="30" max="366" value="{{ settings.retention_days }}" required /><em>{{ t('days') }}</em></div></label><div class="field"><span>{{ t('Download Data') }}</span><div class="data-actions"><a class="button-secondary" href="/export?format=csv{% if active_station %}&amp;station={{ active_station }}{% endif %}">{{ t('Download CSV') }}</a><a class="button-secondary" href="/export?format=json{% if active_station %}&amp;station={{ active_station }}{% endif %}">{{ t('Download JSON') }}</a></div></div><label class="field wide"><span>{{ t('Windy embed URL') }}</span><input type="url" name="windy_iframe_url" value="{{ settings.windy_iframe_url }}" required /></label></div><div class="pane-actions"><button type="button" data-save-pane="data-map">{{ t('Save Map') }}</button></div></section>
+            <section class="settings-pane" data-pane="data" hidden><div class="pane-heading"><div><h3>{{ t('History') }}</h3></div></div><div class="field-grid"><label class="field"><span>{{ t('Retention') }}</span><div class="input-unit"><input type="number" name="retention_days" min="30" max="366" value="{{ settings.retention_days }}" required /><em>{{ t('days') }}</em></div></label><div class="field"><span>{{ t('Download Data') }}</span><div class="data-actions"><a class="button-secondary" href="/export?format=csv{% if active_station %}&amp;station={{ active_station }}{% endif %}">{{ t('Download CSV') }}</a><a class="button-secondary" href="/export?format=json{% if active_station %}&amp;station={{ active_station }}{% endif %}">{{ t('Download JSON') }}</a></div></div></div><div class="pane-actions"><button type="button" data-save-pane="data">{{ t('Save Data') }}</button></div></section>
           </div>
         </div>
       </form>

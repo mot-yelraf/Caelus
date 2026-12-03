@@ -52,7 +52,7 @@ function displayClock(value, fallback) {
   const toastTimers = new WeakMap();
   const paneSavedMessages = {
     location: "Location saved.", forecast: "Forecast saved.", appearance: "Appearance saved.",
-    "data-map": "Map saved.",
+    data: "Data saved.",
   };
 
   function showToast(target, message, isError = false) {
@@ -70,7 +70,7 @@ function displayClock(value, fallback) {
     const controls = Array.from(form.querySelectorAll("input, select, textarea"))
       .filter((control) => control.name && control.name !== "csrf_token" && control.type !== "file")
       .map((control) => ({name: control.name, value: control.value, checked: control.checked}));
-    const disclosures = Array.from(form.querySelectorAll("details"), (section) => section.open);
+    const disclosures = Array.from(form.querySelectorAll("details:not([data-announcement-disclosure], [data-announcement-station])"), (section) => section.open);
     try {
       sessionStorage.setItem("caelus-settings-return", JSON.stringify({pane, controls, disclosures}));
     } catch (_error) {
@@ -515,6 +515,12 @@ function displayClock(value, fallback) {
     event.preventDefault();
     const connection = event.target.closest("details.station-connection");
     if (connection) connection.open = true;
+    const forecastSection = event.target.closest("[data-forecast-section]");
+    if (forecastSection) forecastSection.open = true;
+    const appearanceSection = event.target.closest('[data-pane="appearance"] details');
+    if (appearanceSection) appearanceSection.open = true;
+    const announcement = event.target.closest("[data-announcement-disclosure]");
+    if (announcement) announcement.open = true;
     const pane = event.target.closest("[data-pane]");
     if (pane) activatePane(pane.dataset.pane, false);
     if (settingsStatus) {
@@ -595,6 +601,154 @@ function displayClock(value, fallback) {
   const ecowittDiscoverButton = form.querySelector("[data-ecowitt-discover]");
   const ecowittSaveButton = form.querySelector("[data-ecowitt-save]");
   const csrfToken = form.querySelector('input[name="csrf_token"]')?.value || "";
+  const playAnnouncements = document.querySelector("[data-play-announcements]");
+  const playAnnouncementsStatus = document.querySelector("[data-announcement-status]");
+  playAnnouncements?.addEventListener("click", async () => {
+    const unavailable = "Announcement playback unavailable.";
+    playAnnouncements.disabled = true;
+    try {
+      const response = await mutationFetch("/api/announcements/play", {
+        method: "POST", body: new URLSearchParams({csrf_token: csrfToken}),
+      });
+      if (!response.ok) {
+        const payload = await response.json().catch(() => ({}));
+        showToast(playAnnouncementsStatus, t(typeof payload.detail === "string" ? payload.detail : unavailable), true);
+        return;
+      }
+      showToast(playAnnouncementsStatus, t("Announcements queued."));
+    } catch (_error) {
+      showToast(playAnnouncementsStatus, t(unavailable), true);
+    } finally {
+      playAnnouncements.disabled = false;
+    }
+  });
+  const announcementEditor = form.querySelector("[data-announcement-editor]");
+  const announcementValue = form.querySelector('[name="announcements"]');
+  const announcementList = form.querySelector("[data-announcement-list]");
+  const addAnnouncement = form.querySelector("[data-add-announcement]");
+  const announcementTemplate = form.querySelector("[data-announcement-template]");
+
+  function syncAnnouncements() {
+    const rules = Array.from(announcementList.children, (row) => {
+      const switches = Object.fromEntries(Array.from(row.querySelectorAll("[data-rule-switch]"),
+        (control) => [control.dataset.ruleSwitch, control.checked]));
+      const weekdays = Array.from(row.querySelectorAll("[data-rule-day]:checked"),
+        (control) => Number(control.dataset.ruleDay));
+      const stations = {};
+      row.querySelectorAll("[data-rule-station]").forEach((group) => {
+        const keys = Array.from(group.querySelectorAll("[data-rule-metric]:checked"),
+          (control) => control.dataset.ruleMetric);
+        if (keys.length) stations[group.dataset.ruleStation] = keys;
+        group.parentElement.querySelector("[data-selected-metrics]").textContent = keys.length ? `(${displayNumber(keys.length)})` : "";
+      });
+      const name = row.querySelector("[data-rule-name]").value;
+      const time = row.querySelector("[data-rule-time]").value;
+      row.querySelector("[data-announcement-title]").textContent = name.trim() || t("New announcement");
+      row.querySelector("[data-announcement-schedule]").textContent = time ? displayClock(time, time) : "";
+      return {
+        id: row.dataset.announcement, name, time, weekdays, stations, ...switches,
+        hours: Number(row.querySelector("[data-rule-hours]").value),
+        days: Number(row.querySelector("[data-rule-days]").value),
+      };
+    });
+    announcementValue.value = JSON.stringify(rules);
+    addAnnouncement.disabled = rules.length >= 24;
+  }
+
+  function appendAnnouncement(rule) {
+    const row = announcementTemplate.content.firstElementChild.cloneNode(true);
+    row.dataset.announcement = rule.id;
+    row.querySelector("[data-rule-name]").value = rule.name;
+    row.querySelector("[data-rule-time]").value = rule.time;
+    row.querySelector("[data-rule-hours]").value = rule.hours;
+    row.querySelector("[data-rule-days]").value = rule.days;
+    row.querySelectorAll("[data-rule-switch]").forEach((control) => {
+      control.checked = Boolean(rule[control.dataset.ruleSwitch]);
+    });
+    row.querySelectorAll("[data-rule-day]").forEach((control) => {
+      control.checked = rule.weekdays.includes(Number(control.dataset.ruleDay));
+    });
+    row.querySelectorAll("[data-rule-station]").forEach((group) => {
+      const keys = rule.stations[group.dataset.ruleStation] || [];
+      group.querySelectorAll("[data-rule-metric]").forEach((control) => {
+        control.checked = keys.includes(control.dataset.ruleMetric);
+      });
+    });
+    row.querySelector("[data-remove-announcement]").addEventListener("click", () => {
+      row.remove();
+      syncAnnouncements();
+      addAnnouncement.focus();
+    });
+    announcementList.append(row);
+    return row;
+  }
+
+  announcementEditor?.addEventListener("input", (event) => {
+    if (event.target.closest("[data-announcement]")) syncAnnouncements();
+  });
+  addAnnouncement?.addEventListener("click", () => {
+    const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, "0")).join("");
+    const row = appendAnnouncement({
+      id, name: "", time: "07:00", weekdays: [0, 1, 2, 3, 4, 5, 6],
+      hours: 0, days: 0, today: true, stations: {},
+    });
+    row.querySelector("[data-announcement-disclosure]").open = true;
+    row.querySelector("[data-rule-name]").focus();
+    syncAnnouncements();
+  });
+
+  const voiceSelect = form.querySelector('[name="announcement_voice"]');
+  const voiceSection = voiceSelect?.closest("[data-forecast-section]");
+  const voiceTest = form.querySelector("[data-test-voice]");
+  const voiceStatus = form.querySelector("[data-voice-status]");
+  const voiceAudio = form.querySelector("[data-voice-audio]");
+  let voicePreviewUrl = "";
+  let testingVoice = false;
+  function clearVoicePreview() {
+    voiceAudio.pause();
+    voiceAudio.hidden = true;
+    voiceAudio.removeAttribute("src");
+    if (voicePreviewUrl) URL.revokeObjectURL(voicePreviewUrl);
+    voicePreviewUrl = "";
+    voiceStatus.textContent = "";
+    voiceTest.disabled = testingVoice || voiceSelect.value === "none";
+  }
+  voiceSelect?.addEventListener("change", clearVoicePreview);
+  voiceSection?.addEventListener("toggle", () => {
+    if (!voiceSection.open) clearVoicePreview();
+  });
+  dialog.addEventListener("close", () => {
+    if (voiceAudio) clearVoicePreview();
+  });
+  voiceTest?.addEventListener("click", async () => {
+    testingVoice = true;
+    clearVoicePreview();
+    voiceStatus.textContent = t("Testing voice…");
+    const voice = voiceSelect.value;
+    try {
+      const response = await mutationFetch("/api/announcements/preview", {
+        method: "POST", body: new URLSearchParams({voice, csrf_token: csrfToken}),
+      });
+      if (!response.ok) {
+        const error = await response.json().catch(() => ({}));
+        throw new Error(t(error.detail || "Voice test failed."));
+      }
+      const clip = await response.blob();
+      if (dialog.open && voiceSection.open && voiceSelect.value === voice) {
+        voicePreviewUrl = URL.createObjectURL(clip);
+        voiceAudio.src = voicePreviewUrl;
+        voiceAudio.hidden = false;
+        voiceStatus.textContent = response.headers.get("X-Speech-Engine") || "";
+        // Some browsers require a second click on the audio control after fetching.
+        await voiceAudio.play().catch(() => {});
+      }
+    } catch (error) {
+      if (dialog.open && voiceSection.open && voiceSelect.value === voice) voiceStatus.textContent = error.message;
+    } finally {
+      testingVoice = false;
+      voiceTest.disabled = voiceSelect.value === "none";
+    }
+  });
   let ecowittDiscovery = null;
 
   function renderEcowittInventory(inventory) {
@@ -696,12 +850,26 @@ function displayClock(value, fallback) {
   form.querySelectorAll("[data-station-save]").forEach((button) => {
     button.addEventListener("click", () => saveStation(button.dataset.stationSave, button));
   });
+  function updateAnnouncementStations(stations) {
+    if (!announcementTemplate) return;
+    const receiving = new Set(stations.filter((item) => item.status.observation_fresh).map((item) => item.key));
+    for (const root of [announcementTemplate.content, announcementList]) {
+      root.querySelectorAll("[data-announcement-readings]").forEach((fieldset) => {
+        const groups = Array.from(fieldset.querySelectorAll("[data-announcement-station]"));
+        // Hide the controls without clearing selections during a station outage.
+        groups.forEach((group) => { group.hidden = !receiving.has(group.dataset.announcementStation); });
+        fieldset.querySelector("[data-announcement-no-readings]").hidden = groups.some((group) => !group.hidden);
+      });
+    }
+  }
   async function refreshStationConnections() {
     try {
       const response = await fetch("/api/stations", {cache: "no-store"});
       if (!response.ok) throw new Error("Station status unavailable");
       const payload = await response.json();
-      (payload.stations || []).forEach((item) => {
+      const stations = payload.stations || [];
+      updateAnnouncementStations(stations);
+      stations.forEach((item) => {
         const target = form.querySelector(`[data-source-status="${item.key}"]`);
         if (!target) return;
         const status = item.status;
@@ -710,6 +878,7 @@ function displayClock(value, fallback) {
         target.classList.toggle("is-error", Boolean(status.enabled && status.last_error));
       });
     } catch (_error) {
+      updateAnnouncementStations([]);
       form.querySelectorAll("[data-source-status]").forEach((item) => { item.textContent = t("Connection status unavailable"); });
     }
   }
@@ -2457,7 +2626,7 @@ function displayClock(value, fallback) {
     const saved = JSON.parse(sessionStorage.getItem("caelus-settings-return") || "null");
     sessionStorage.removeItem("caelus-settings-return");
     if (saved) {
-      const disclosures = form.querySelectorAll("details");
+      const disclosures = form.querySelectorAll("details:not([data-announcement-disclosure], [data-announcement-station])");
       saved.disclosures?.forEach((open, index) => {
         if (disclosures[index]) disclosures[index].open = open === true;
       });
@@ -2488,6 +2657,11 @@ function displayClock(value, fallback) {
   } catch (_error) {
     // A blocked or stale session store must not prevent dashboard use.
   }
+  if (announcementValue) {
+    JSON.parse(announcementValue.value).forEach(appendAnnouncement);
+    syncAnnouncements();
+  }
+  if (voiceSelect) clearVoicePreview();
 })();
 
 (function () {

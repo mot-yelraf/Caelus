@@ -3,12 +3,15 @@
 import os
 import json
 from datetime import datetime, timedelta, timezone
+import re
 import socket
 import subprocess
 import sys
 import time
 import urllib.error
 import urllib.request
+import wave
+from io import BytesIO
 from pathlib import Path
 
 try:
@@ -88,6 +91,17 @@ def verify_dashboard(page: Page, base_url: str) -> None:
     assert response is not None and response.ok, "Dashboard did not return HTTP success"
     page.wait_for_selector("main.dashboard-shell")
     assert page.title() == "Caelus · Living Weather"
+    station_title = page.locator(".station-intro-heading")
+    megaphone = station_title.get_by_role("button", name="Play announcements")
+    expect(megaphone).to_be_visible()
+    assert megaphone.bounding_box()["x"] > station_title.locator(".eyebrow").bounding_box()["x"]
+    playback_path = "**/api/announcements/play"
+    page.route(playback_path, lambda route: route.fulfill(status=202, json={"queued": 2}))
+    with page.expect_request(playback_path) as queued:
+        megaphone.click()
+    assert queued.value.method == "POST" and "csrf_token=" in queued.value.post_data
+    expect(station_title.get_by_role("status")).to_have_text("Announcements queued.")
+    page.unroute(playback_path)
     assert page.locator(".pane-heading > span").count() == 0
     assert page.locator('link[rel="apple-touch-icon"]').get_attribute("sizes") == "180x180"
     icon_size = page.evaluate("""async () => {
@@ -321,6 +335,19 @@ def verify_dashboard(page: Page, base_url: str) -> None:
     assert 0 <= bounds["y"] - dialog_bounds["y"] < 30
     expect(toast).to_be_hidden(timeout=6500)
     page.locator('[data-settings-pane="forecast"]').click()
+    forecast_pane = page.locator('[data-pane="forecast"]')
+    source_section = forecast_pane.locator('[data-forecast-section="source"]')
+    voice_section = forecast_pane.locator('[data-forecast-section="voice"]')
+    announcement_section = forecast_pane.locator('[data-forecast-section="announcements"]')
+    source_header = source_section.locator(":scope > summary")
+    voice_header = voice_section.locator(":scope > summary")
+    announcement_header = announcement_section.locator(":scope > summary")
+    expect(source_header).to_have_text("Forecast source")
+    expect(voice_header).to_contain_text("Voice")
+    expect(announcement_header).to_contain_text("Announcements")
+    expect(forecast_pane.locator('[data-forecast-section][open]')).to_have_count(0)
+    source_header.press("Enter")
+    expect(forecast_pane.locator('[data-forecast-section][open]')).to_have_count(1)
     for width in (1440, 390, 320):
         page.set_viewport_size({"width": width, "height": 1200})
         cards = page.locator(".provider-option").evaluate_all(
@@ -335,10 +362,102 @@ def verify_dashboard(page: Page, base_url: str) -> None:
         settings.screenshot(path=RESULTS / f"forecast-settings-{width}.png")
     page.set_viewport_size({"width": 1440, "height": 1200})
     page.locator('[name="forecast_provider"][value="open_meteo"]').check()
+    source_header.press("Space")
+    expect(source_section.locator(".provider-picker")).to_be_hidden()
+    voice_header.click()
+    voice = forecast_pane.get_by_role("combobox", name="Voice", exact=True)
+    preview = forecast_pane.get_by_role("button", name="Test voice")
+    expect(preview).to_be_disabled()
+    voice.select_option("female")
+    expect(preview).to_be_enabled()
+    sample = BytesIO()
+    with wave.open(sample, "wb") as clip:
+        clip.setparams((1, 2, 22050, 0, "NONE", "not compressed"))
+        clip.writeframes(b"\x00\x00" * 2205)
+    preview_path = "**/api/announcements/preview"
+    page.route(preview_path, lambda route: route.fulfill(
+        body=sample.getvalue(), content_type="audio/wav", headers={"X-Speech-Engine": "eSpeak NG"},
+    ))
+    with page.expect_request(preview_path) as preview_request:
+        preview.click()
+    assert "voice=female" in preview_request.value.post_data
+    expect(forecast_pane.locator("[data-voice-audio]")).to_be_visible()
+    expect(forecast_pane.locator("[data-voice-status]")).to_have_text("eSpeak NG")
+    page.unroute(preview_path)
+    voice_header.press("Space")
+    expect(voice).to_be_hidden()
+    announcement_header.press("Enter")
+    expect(forecast_pane.locator('[data-forecast-section][open]')).to_have_count(1)
+    station_path = "**/api/stations"
+    receiving = {"ecowitt": True, "acurite_usb": True, "wmr100_usb": False}
+    page.route(station_path, lambda route: route.fulfill(json={"stations": [
+        {"key": key, "status": {"enabled": True, "connected": True, "observation_fresh": fresh}}
+        for key, fresh in receiving.items()
+    ]}))
+    forecast_pane.get_by_role("button", name="Add announcement").click()
+    announcement = forecast_pane.locator("[data-announcement]")
+    announcement_header.click()
+    page.locator('[data-save-pane="forecast"]').click()
+    expect(announcement.get_by_label("Name", exact=True)).to_be_focused()
+    announcement.get_by_label("Name", exact=True).fill("Morning weather")
+    announcement.get_by_label("Time", exact=True).fill("08:15")
+    disclosure = announcement.locator("[data-announcement-disclosure]")
+    title = disclosure.locator(":scope > summary")
+    title.click()
+    announcement.get_by_label("Enabled", exact=True).check()
+    expect(disclosure.locator("[data-rule-name]")).to_be_hidden()
+    checkbox = announcement.get_by_label("Enabled", exact=True)
+    assert checkbox.bounding_box()["x"] > title.locator("[data-announcement-title]").bounding_box()["x"]
+    title.click()
+    assert announcement.get_by_role("group", name="Time and location").bounding_box()["y"] < (
+        announcement.get_by_role("group", name="Days of the week").bounding_box()["y"]
+    )
+    announcement.get_by_label("Current time", exact=True).check()
+    announcement.get_by_label("Location", exact=True).check()
+    announcement.locator("[data-rule-hours]").select_option("3")
+    announcement.locator("[data-rule-days]").select_option("2")
+    announcement.get_by_label("Sunlight today").check()
+    announcement.get_by_label("Moon phase").check()
+    announcement.get_by_label("Sunday").uncheck()
+    for station in ("ecowitt", "acurite_usb"):
+        group = announcement.locator(f'[data-announcement-station="{station}"]')
+        expect(group).to_be_visible(timeout=8000)
+        group.locator("summary").click()
+        group.get_by_label("Outdoor temperature").check()
+    expect(announcement.locator('[data-announcement-station="wmr100_usb"]')).to_be_hidden()
+    acurite_group = announcement.locator('[data-announcement-station="acurite_usb"]')
+    receiving["acurite_usb"] = False
+    expect(acurite_group).to_be_hidden(timeout=8000)
+    page.set_viewport_size({"width": 320, "height": 900})
+    assert forecast_pane.evaluate("node => node.scrollWidth <= node.clientWidth")
+    page.set_viewport_size({"width": 1440, "height": 1200})
     page.locator('[data-save-pane="forecast"]').click()
     expect(page.locator(".provider-label")).to_have_text("open_meteo")
     expect(page.locator('[data-pane="forecast"]')).to_be_visible()
     expect(toast).to_have_text("Forecast saved.")
+    expect(forecast_pane.locator('[data-forecast-section][open]')).to_have_count(1)
+    expect(voice_section.locator('select[name="announcement_voice"]')).to_have_value("female")
+    announcement.get_by_text("Morning weather", exact=True).click()
+    expect(announcement.get_by_label("Time", exact=True)).to_have_value("08:15")
+    expect(announcement.get_by_label("Current time", exact=True)).to_be_checked()
+    expect(announcement.get_by_label("Location", exact=True)).to_be_checked()
+    expect(announcement.get_by_label("Enabled", exact=True)).to_be_checked()
+    expect(announcement.get_by_label("Sunday")).not_to_be_checked()
+    expect(announcement.locator("[data-rule-hours]")).to_have_value("3")
+    expect(announcement.locator("[data-rule-days]")).to_have_value("2")
+    expect(announcement.locator('[data-rule-metric="temperature"]:checked')).to_have_count(2)
+    expect(acurite_group).to_be_hidden()
+    receiving["acurite_usb"] = True
+    expect(acurite_group).to_be_visible(timeout=8000)
+    acurite_group.locator("summary").click()
+    expect(acurite_group.get_by_label("Outdoor temperature")).to_be_checked()
+    page.unroute(station_path)
+    announcement.get_by_role("button", name="Remove announcement").click()
+    voice_header.click()
+    voice.select_option("none")
+    with page.expect_navigation():
+        page.locator('[data-save-pane="forecast"]').click()
+    expect(announcement).to_have_count(0)
     # Server-side validation failures use the same toast and do not navigate.
     page.locator('[data-settings-pane="location"]').click()
     page.locator("#locationTimezone").fill("Invalid/Timezone")
@@ -376,9 +495,10 @@ def verify_metric_finishes(page: Page, base_url: str) -> None:
     expect(page.locator("#settingsDialog details[open]")).to_have_count(0)
     page.locator('[data-open-settings]').click()
     page.locator('[data-settings-pane="appearance"]').click()
-    headings = page.locator('.appearance-section summary strong').all_text_contents()
-    assert headings == ["Language & Region", "Metrics", "Display Style", "Theme", "Metric Tile Style"]
-    page.locator('.appearance-section').last.locator('summary').click()
+    sections = page.locator('[data-pane="appearance"] .appearance-section')
+    headings = sections.locator('summary strong').all_text_contents()
+    assert headings == ["Language & Region", "Metrics", "Display Style", "Theme", "Metric Tile Style", "Map"]
+    sections.filter(has_text="Metric Tile Style").locator('summary').click()
     finish = page.locator('[name="metric_tile_style"]')
     finish.select_option("chrome")
     expect(page.locator('body')).to_have_attribute('data-metric-tile-style', 'chrome')
@@ -390,7 +510,7 @@ def verify_metric_finishes(page: Page, base_url: str) -> None:
     page.locator('[data-settings-pane="station"]').click()
     page.locator('[data-station-card="ecowitt"] > summary').click()
     page.locator('[data-settings-pane="appearance"]').click()
-    page.locator('.appearance-section').filter(has_text="Display Style").locator('summary').click()
+    sections.filter(has_text="Display Style").locator('summary').click()
     disclosure_states = page.locator('#settingsDialog details').evaluate_all('nodes => nodes.map(node => node.open)')
     page.locator('[data-save-pane="appearance"]').click()
     expect(page.locator('[data-settings-status]')).to_have_text('Appearance saved.')
@@ -400,6 +520,31 @@ def verify_metric_finishes(page: Page, base_url: str) -> None:
     expect(page.locator('[data-settings-status]')).to_have_text('Forecast saved.')
     assert page.locator('#settingsDialog details').evaluate_all('nodes => nodes.map(node => node.open)') == disclosure_states
     expect(page.locator('body')).to_have_attribute('data-metric-tile-style', 'brass_mahogany')
+
+    page.locator('[data-settings-pane="appearance"]').click()
+    map_section = sections.last
+    map_field = map_section.get_by_label('Windy embed URL')
+    expect(map_field).to_be_hidden()
+    map_section.locator('summary').press('Enter')
+    expect(map_field).to_be_visible()
+    old_map = page.locator('[data-windy-map]').get_attribute('src')
+    map_url = 'https://embed.windy.com/embed2.html?zoom=9'
+    map_field.fill(map_url)
+    page.locator('[data-settings-pane="data"]').click()
+    data_pane = page.locator('[data-pane="data"]')
+    expect(data_pane.get_by_role('link', name='Download CSV')).to_be_visible()
+    expect(data_pane.get_by_label('Windy embed URL')).to_have_count(0)
+    data_pane.locator('[name="retention_days"]').fill('180')
+    page.locator('[data-save-pane="data"]').click()
+    expect(page.locator('[data-settings-status]')).to_have_text('Data saved.')
+    expect(page.locator('[data-windy-map]')).to_have_attribute('src', old_map)
+    page.locator('[data-settings-pane="appearance"]').click()
+    expect(map_field).to_have_value(map_url)
+    page.locator('[data-save-pane="appearance"]').click()
+    expect(page.locator('[data-settings-status]')).to_have_text('Appearance saved.')
+    expect(map_field).to_be_visible()
+    expect(page.locator('[data-windy-map]')).to_have_attribute('src', re.compile(r'[?&]zoom=9(?:&|$)'))
+
     page.locator('[data-close-settings]').first.click()
     page.reload(wait_until="domcontentloaded")
     expect(page.locator('body')).to_have_attribute('data-metric-tile-style', 'brass_mahogany')
@@ -489,6 +634,9 @@ def verify_severe_weather(page: Page) -> None:
     page.clock.install(time=now)
     page.locator('[data-open-settings]').first.click()
     page.locator('[data-settings-pane="forecast"]').click()
+    source = page.locator('[data-forecast-section="source"]')
+    if source.get_attribute("open") is None:
+        source.locator("summary").click()
     page.locator('[name="forecast_provider"][value="us"]').check()
     page.locator('[data-save-pane="forecast"]').click()
     expect(page.locator('.provider-label')).to_have_text('us')
