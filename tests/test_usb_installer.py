@@ -136,6 +136,7 @@ exit 0
     fake_python.chmod(0o755)
     mocks = {
         "uname": '#!/bin/sh\nprintf "Linux\\n"\n',
+        "espeak-ng": "#!/bin/sh\nexit 0\n",
         "id": '#!/bin/sh\ncase "$1" in -u) printf "1000\\n" ;; *) printf "weather\\n" ;; esac\n',
         "sudo": f"""#!{sys.executable}
 import json, os, sys

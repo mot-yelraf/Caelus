@@ -110,6 +110,9 @@ fi
     uname = fake_bin / "uname"
     uname.write_text(f'#!/bin/bash\nprintf "{ "Darwin" if platform == "darwin" else "Linux"}\\n"\n')
     uname.chmod(0o755)
+    espeak = fake_bin / "espeak-ng"
+    espeak.write_text("#!/bin/sh\nexit 0\n")
+    espeak.chmod(0o755)
     runtime = tmp_path / "installed runtime"
     env = {**os.environ, "HOME": str(tmp_path), "CAELUS_INSTALL_DIR": str(runtime),
            "CAELUS_PYTHON": str(fake_python), "XDG_DATA_HOME": str(tmp_path / "share"),

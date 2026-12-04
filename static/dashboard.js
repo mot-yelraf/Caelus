@@ -603,22 +603,14 @@ function displayClock(value, fallback) {
   const ecowittSaveButton = form.querySelector("[data-ecowitt-save]");
   const csrfToken = form.querySelector('input[name="csrf_token"]')?.value || "";
   const playAnnouncements = document.querySelector("[data-play-announcements]");
-  const playAnnouncementsStatus = document.querySelector("[data-announcement-status]");
   playAnnouncements?.addEventListener("click", async () => {
-    const unavailable = "Announcement playback unavailable.";
     playAnnouncements.disabled = true;
     try {
-      const response = await mutationFetch("/api/announcements/play", {
+      await mutationFetch("/api/announcements/play", {
         method: "POST", body: new URLSearchParams({csrf_token: csrfToken}),
       });
-      if (!response.ok) {
-        const payload = await response.json().catch(() => ({}));
-        showToast(playAnnouncementsStatus, t(typeof payload.detail === "string" ? payload.detail : unavailable), true);
-        return;
-      }
-      showToast(playAnnouncementsStatus, t("Announcements queued."));
     } catch (_error) {
-      showToast(playAnnouncementsStatus, t(unavailable), true);
+      // Keep playback requests silent on the dashboard, including connection failures.
     } finally {
       playAnnouncements.disabled = false;
     }

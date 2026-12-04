@@ -5,6 +5,7 @@ import sqlite3
 import wave
 from contextlib import asynccontextmanager, closing
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from queue import Queue
 from threading import Event
 from types import SimpleNamespace
@@ -112,7 +113,9 @@ def test_announcement_uses_forecast_horizons_and_keeps_zero_in_station_units(mon
                     {"date": "2026-12-04", "summary": "Friday forecast"},
                     {"date": "2026-12-05", "summary": "Outside daily horizon"},
                 ]}
-    monkeypatch.setattr(announcements, "astronomy_context", lambda settings, at: {"daylight_hours": 9.5})
+    monkeypatch.setattr(announcements, "astronomy_context", lambda settings, at: {
+        "daylight_hours": 9.5, "sunrise": "07:10", "sunset": "16:40",
+    })
     monkeypatch.setattr(announcements, "moon_phase_context", lambda at: {"name": "Waning crescent"})
 
     def runtime(name, timestamp, temperature):
@@ -126,13 +129,15 @@ def test_announcement_uses_forecast_horizons_and_keeps_zero_in_station_units(mon
                 "acurite_usb": runtime("AcuRite", now - timedelta(minutes=5), 70)}
     entry = announcements.validate_announcements([rule(hours=1, days=1, daylight=True, moon=True,
         stations={"ecowitt": ["temperature"], "acurite_usb": ["temperature"]})])[0]
-    text = announcements.compose_announcement(entry, settings, now, stations, SimpleNamespace(get=lambda _: forecast))
+    parts = announcements.compose_announcement(entry, settings, now, stations, SimpleNamespace(get=lambda _: forecast))
+    text = " ".join(parts)
     assert "Low -3 degrees Celsius, High 5 degrees Celsius" in text
     assert "Rain chance, 0 percent" in text
     assert "Current hour, 0 degrees Celsius" in text
     assert "Friday forecast" in text
     assert "Outside" not in text and "Expired" not in text
-    assert "9 hours, 30 minutes" in text and "Waning crescent" in text
+    assert parts[3:6] == ["Sunlight today. 9 hours, 30 minutes.", "Sunrise. 7:10\u202fAM.", "Sunset. 4:40\u202fPM."]
+    assert "Waning crescent" in text
     assert "Ecowitt. Outdoor temperature. 0 degrees Celsius" in text
     assert "AcuRite" not in text
 
@@ -141,12 +146,12 @@ def test_announcement_can_speak_only_station_local_time_and_location():
     now = datetime(2026, 12, 3, 14, 37, tzinfo=timezone.utc)
     settings = AppSettings(timezone="America/Denver", location_name="Garden Ridge")
     entry = announcements.validate_announcements([rule(today=False, current_time=True, location=True)])[0]
-    assert announcements.compose_announcement(entry, settings, now, {}, None) == (
-        "Current time. 7:37\u202fAM. Location. Garden Ridge."
-    )
+    assert announcements.compose_announcement(entry, settings, now, {}, None) == [
+        "Current time. 7:37\u202fAM.", "Location. Garden Ridge.",
+    ]
     settings.location_name = ""
     settings.latitude, settings.longitude = 40.001, -105.1234
-    assert announcements.compose_announcement(entry, settings, now, {}, None).endswith(
+    assert announcements.compose_announcement(entry, settings, now, {}, None)[-1] == (
         "Latitude 40.001, Longitude -105.1234."
     )
     original = announcements.validate_announcements([rule()])[0]
@@ -334,32 +339,41 @@ def test_play_button_queues_enabled_rules_in_order_without_claiming_slots(monkey
         assert not path.exists()
 
 
-def test_empty_native_audio_falls_back_to_matching_espeak_variant(monkeypatch, tmp_path):
-    executable = tmp_path / "say"
-    executable.touch()
-    monkeypatch.setattr(speech, "SAY", executable)
+@pytest.mark.parametrize("empty_audio", [False, True])
+def test_macos_speech_uses_say_and_pauses_between_items(monkeypatch, empty_audio):
     monkeypatch.setattr(speech.platform, "system", lambda: "Darwin")
-    monkeypatch.setattr(speech, "_espeak_executable", lambda: "espeak-ng")
-    calls = []
 
-    def run(args, *, text=None):
-        calls.append((args, text))
+    def run(args):
+        assert args[0] == str(speech.SAY)
         if args[-1] == "?":
             return "Samantha (English) en_US # example\nFred en_US # example\n"
-        if args[0] == str(executable):
-            audio_path = args[-1]
-            sample = audio_sample(b"")
-        else:
-            audio_path = args[-2]
-            sample = audio_sample()
-        with open(audio_path, "wb") as handle:
-            handle.write(sample)
+        assert args[2] == "Fred"
+        output = Path(args[-1])
+        assert output.with_suffix(".txt").read_text(encoding="utf-8") == "［［slnc 2000］］. [[slnc 10]] A forecast."
+        output.write_bytes(audio_sample(b"") if empty_audio else audio_sample())
         return ""
+
     monkeypatch.setattr(speech, "_run", run)
-    assert speech.render_speech("A forecast.", DisplayLocale(), "male") == (audio_sample(), "eSpeak NG")
-    assert calls[1][0][2] == "Fred"
-    assert calls[2][0][2] == "en-us+m2"
-    assert calls[2][1] == b"A forecast."
+    parts = ["[[slnc 2000]].", "A forecast."]
+    if empty_audio:
+        with pytest.raises(RuntimeError, match="macOS say: Fred: Speech engine produced empty audio"):
+            speech.render_speech(parts, DisplayLocale(), "male")
+    else:
+        assert speech.render_speech(parts, DisplayLocale(), "male") == (audio_sample(), "macOS say")
+
+
+@pytest.mark.parametrize("system", ["Linux", "Windows"])
+def test_espeak_uses_matching_voice_and_pauses_between_items(monkeypatch, system):
+    monkeypatch.setattr(speech.platform, "system", lambda: system)
+    monkeypatch.setattr(speech, "_espeak_executable", lambda: "espeak-ng")
+
+    def run(args, *, text):
+        assert args[:5] == ["espeak-ng", "-v", "en-us+m2", "-m", "-w"]
+        assert text == b'Wind &amp; rain. <break time="10ms"/> &lt;Cloudy&gt;.'
+        Path(args[5]).write_bytes(audio_sample())
+
+    monkeypatch.setattr(speech, "_run", run)
+    assert speech.render_speech(["Wind & rain.", "<Cloudy>."], DisplayLocale(), "male") == (audio_sample(), "eSpeak NG")
 
 
 @pytest.mark.parametrize("empty_reed", [False, True])

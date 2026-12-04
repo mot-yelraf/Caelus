@@ -7,7 +7,7 @@ import re
 import sqlite3
 from contextlib import closing
 from dataclasses import dataclass, replace
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from zoneinfo import ZoneInfo
@@ -18,7 +18,7 @@ from babel.units import format_compound_unit, format_unit
 from caelus.astronomy import astronomy_context, moon_phase_context
 from caelus.localization import DisplayLocale, resolve_display_locale
 from caelus.metrics import calculate_outdoor_vpd, metric_display_options
-from caelus.speech import play_on_host, render_speech
+from caelus.speech import SPEECH_PAUSE_MS, play_on_host, render_speech
 from caelus.units import convert_value, display_unit_for
 
 if TYPE_CHECKING:
@@ -182,8 +182,8 @@ def _forecast_parts(rule: dict, settings: "AppSettings", locale: DisplayLocale, 
     return parts or [locale.translate("Forecast unavailable")]
 
 
-def compose_announcement(rule: dict, settings: "AppSettings", now: datetime, stations: dict, forecast_service: Any) -> str:
-    """Build speech from current station readings and the normalized weather services."""
+def compose_announcement(rule: dict, settings: "AppSettings", now: datetime, stations: dict, forecast_service: Any) -> list[str]:
+    """Build the spoken items from current station readings and weather services."""
     locale = announcement_locale(settings)
     local = now.astimezone(ZoneInfo(settings.timezone))
     region = locale.region.replace("-", "_")
@@ -204,7 +204,8 @@ def compose_announcement(rule: dict, settings: "AppSettings", now: datetime, sta
         forecast = forecast_service.get(settings) if forecast_service is not None else {}
         parts.extend(_forecast_parts(rule, settings, locale, local, forecast))
     if rule["daylight"]:
-        daylight = astronomy_context(settings, at=now).get("daylight_hours") if (settings.latitude, settings.longitude) != (0, 0) else None
+        solar = astronomy_context(settings, at=now) if (settings.latitude, settings.longitude) != (0, 0) else {}
+        daylight = solar.get("daylight_hours")
         if daylight is None:
             parts.append(locale.translate("Daylight duration unavailable"))
         else:
@@ -215,6 +216,9 @@ def compose_announcement(rule: dict, settings: "AppSettings", now: datetime, sta
             if minutes:
                 duration.append(format_unit(minutes, "duration-minute", locale=region))
             parts.append(f"{locale.translate('Sunlight today')}. {', '.join(duration)}")
+            for key, label in (("sunrise", "Sunrise"), ("sunset", "Sunset")):
+                clock = format_time(time.fromisoformat(solar[key]), "short", locale=region)
+                parts.append(f"{locale.translate(label)}. {clock}")
     if rule["moon"]:
         parts.append(f"{locale.translate('Moon phase')}. {locale.translate(moon_phase_context(now)['name'])}")
     for station, keys in rule["stations"].items():
@@ -246,7 +250,7 @@ def compose_announcement(rule: dict, settings: "AppSettings", now: datetime, sta
             metrics.append(f"{locale.translate(spec.label)}. {spoken}")
         if metrics:
             parts.extend((runtime.name, *metrics))
-    return ". ".join(parts) + "." if parts else ""
+    return [f"{part.rstrip('.')}." for part in parts]
 
 
 @dataclass(frozen=True)
@@ -370,15 +374,16 @@ class AnnouncementScheduler:
                     return
                 if not await asyncio.to_thread(self._claim, rule_id, local_slot):
                     return
-            text = await asyncio.to_thread(
+            parts = await asyncio.to_thread(
                 compose_announcement, rule, settings, datetime.now(timezone.utc), self.state.stations, self.state.forecast_service,
             )
-            if not text:
+            if not parts:
                 logger.warning("No data available for announcement %s", rule["name"])
                 return
-            clip, engine = await asyncio.to_thread(render_speech, text, announcement_locale(settings), settings.announcement_voice)
+            clip, engine = await asyncio.to_thread(render_speech, parts, announcement_locale(settings), settings.announcement_voice)
             if app_settings.announcement_voice == settings.announcement_voice and rule in app_settings.announcements:
                 await play_on_host(clip)
+                await asyncio.sleep(SPEECH_PAUSE_MS / 1000)
                 logger.info("Played announcement %s with %s", rule["name"], engine)
         except Exception:
             logger.exception("Announcement failed: %s", rule["name"])
