@@ -60,6 +60,7 @@ def verify_dashboard(page: Page, base_url: str) -> None:
         "console",
         lambda message: console_errors.append(message.text)
         if message.type == "error" and "422" not in message.text
+        and not ("409" in message.text and message.location["url"] == f"{base_url}/api/announcements/play")
         else None,
     )
     page.on("pageerror", lambda error: page_errors.append(str(error)))
@@ -94,14 +95,8 @@ def verify_dashboard(page: Page, base_url: str) -> None:
     station_title = page.locator(".station-intro-heading")
     megaphone = station_title.get_by_role("button", name="Play announcements")
     expect(megaphone).to_be_visible()
+    expect(megaphone).to_be_disabled()
     assert megaphone.bounding_box()["x"] > station_title.locator(".eyebrow").bounding_box()["x"]
-    playback_path = "**/api/announcements/play"
-    page.route(playback_path, lambda route: route.fulfill(status=202, json={"queued": 2}))
-    with page.expect_request(playback_path) as queued:
-        megaphone.click()
-    assert queued.value.method == "POST" and "csrf_token=" in queued.value.post_data
-    expect(station_title.get_by_role("status")).to_have_text("Announcements queued.")
-    page.unroute(playback_path)
     assert page.locator(".pane-heading > span").count() == 0
     assert page.locator('link[rel="apple-touch-icon"]').get_attribute("sizes") == "180x180"
     icon_size = page.evaluate("""async () => {
@@ -420,11 +415,11 @@ def verify_dashboard(page: Page, base_url: str) -> None:
     checkbox = announcement.get_by_label("Enabled", exact=True)
     assert checkbox.bounding_box()["x"] > title.locator("[data-announcement-title]").bounding_box()["x"]
     title.click()
-    assert announcement.get_by_role("group", name="Time and location").bounding_box()["y"] < (
-        announcement.get_by_role("group", name="Days of the week").bounding_box()["y"]
-    )
-    announcement.get_by_label("Current time", exact=True).check()
-    announcement.get_by_label("Location", exact=True).check()
+    what_to_announce = announcement.get_by_role("group", name="What to announce")
+    expect(what_to_announce.get_by_role("checkbox").nth(0)).to_have_accessible_name("Current time")
+    expect(what_to_announce.get_by_role("checkbox").nth(1)).to_have_accessible_name("Location")
+    what_to_announce.get_by_label("Current time", exact=True).check()
+    what_to_announce.get_by_label("Location", exact=True).check()
     announcement.locator("[data-rule-hours]").select_option("3")
     announcement.locator("[data-rule-days]").select_option("2")
     announcement.get_by_label("Sunlight today").check()
@@ -463,12 +458,29 @@ def verify_dashboard(page: Page, base_url: str) -> None:
     acurite_group.locator("summary").click()
     expect(acurite_group.get_by_label("Outdoor temperature")).to_be_checked()
     page.unroute(station_path)
+    page.locator("[data-close-settings]").first.click()
+    expect(megaphone).to_be_enabled()
+    playback_path = "**/api/announcements/play"
+    for status, payload in ((202, {"queued": 1}), (409, {"detail": "Announcements are already queued or playing."})):
+        page.route(playback_path, lambda route: route.fulfill(status=status, json=payload))
+        with page.expect_response(playback_path) as playback:
+            megaphone.click()
+        request = playback.value.request
+        assert request.method == "POST" and "csrf_token=" in request.post_data
+        assert playback.value.status == status
+        expect(megaphone).to_be_enabled()
+        expect(station_title).to_have_text("Personal weather station")
+        expect(station_title.get_by_role("status")).to_have_count(0)
+        page.unroute(playback_path)
+    page.locator("[data-open-settings]").click()
+    page.locator('[data-settings-pane="forecast"]').click()
     announcement.get_by_role("button", name="Remove announcement").click()
     voice_header.click()
     voice.select_option("none")
     with page.expect_navigation():
         page.locator('[data-save-pane="forecast"]').click()
     expect(announcement).to_have_count(0)
+    expect(megaphone).to_be_disabled()
     # Server-side validation failures use the same toast and do not navigate.
     page.locator('[data-settings-pane="location"]').click()
     page.locator("#locationTimezone").fill("Invalid/Timezone")

@@ -295,18 +295,19 @@ maintenance separate from SFTP. Data shows the last successful SFTP copy.
 
 Open **Settings → Forecast**, expand **Voice**, and choose **None**, **Male**, or
 **Female**. **Test voice** plays a preview in your browser and shows which engine
-generated it. Caelus uses macOS `say` when a matching installed voice can render
-the clip, with eSpeak NG as an optional fallback. Linux, Raspberry Pi, and Windows
-use eSpeak NG, installed separately on the Caelus host. Scheduled playback on
-Linux and Raspberry Pi also needs `paplay` or `aplay` and an audio output the
-Caelus process can access.
+generated it. Caelus uses the built-in `say` command on macOS and requires a
+matching installed macOS voice. Linux, Raspberry Pi, and Windows use eSpeak NG.
+Scheduled playback on Linux and Raspberry Pi also needs `paplay` or `aplay`
+and an audio output the Caelus process can access.
 
 Expand **Announcements** in the same Forecast pane to add named schedules and
 enable them individually. Choose the station-local time and days of the week,
-then select the current station-local time, the configured location, today’s
-forecast, up to 24 hours of forecast periods, up to six daily forecasts starting
-tomorrow, daylight duration, lunar phase, or current metrics from one or more
-stations. Select **Save Forecast** to apply your changes.
+then use **What to announce** to select the current station-local time, the
+configured location, today’s forecast, up to 24 hours of forecast periods, up
+to six daily forecasts starting tomorrow, or the lunar phase. **Sunlight today**
+speaks the daylight duration and the local sunrise and sunset times. You can
+also select current metrics from one or more stations. Select **Save Forecast**
+to apply your changes.
 Caelus speaks the available forecast periods and skips missing or stale station
 readings. The metric picker shows supported primary measurements for stations
 currently receiving data. Saved selections resume when a station reports again.
@@ -319,7 +320,8 @@ If Caelus is stopped, or the local time is skipped when clocks move forward,
 Caelus skips that occurrence. Use **None** to pause all announcements.
 
 Select the megaphone beside **Personal weather station** to play all enabled
-announcements on the host in their saved order. This leaves scheduled runs in place.
+announcements on the host in their saved order. The button is available when at
+least one saved announcement is enabled and a voice is selected.
 
 Choose the speech language in **Settings → Appearance → Language & Region**.
 When you save **System**, Caelus remembers that browser’s language and region
@@ -464,11 +466,11 @@ authorization for its libusb package and device-specific udev rule. Run it as yo
 normal account. macOS and Windows use their native HID drivers through bindings
 included in the standard install; see the [USB setup guide](docs/acurite_usb.md).
 
-Install Python and venv support if needed:
+Install the system dependencies, including eSpeak NG for announcements:
 
 ```bash
 sudo apt update
-sudo apt install python3 python3-venv python3-gi gir1.2-gtk-3.0 gir1.2-webkit2-4.1
+sudo apt install python3 python3-venv python3-gi gir1.2-gtk-3.0 gir1.2-webkit2-4.1 espeak-ng
 ```
 
 Then install and run Caelus. For a Raspberry Pi user named `pi`:
@@ -495,12 +497,17 @@ the desktop launcher.
 ### Windows 10/11
 
 Install Python 3.11 or newer from python.org with the Python launcher enabled.
-Then open PowerShell and run the native installer, for example:
+Open PowerShell and run the native installer:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File C:\Users\Alice\Downloads\Caelus\install.ps1
 C:\Users\Alice\Caelus\run_caelus_gui.cmd
 ```
+
+The installer uses WinGet to install eSpeak NG if it is missing. On systems
+without WinGet, install the appropriate MSI from the
+[eSpeak NG releases](https://github.com/espeak-ng/espeak-ng/releases) before
+running the Caelus installer.
 
 The installer creates icon shortcuts named Caelus on the user's Desktop and in
 the Start menu's Caelus folder. Both point to the selected runtime and are updated

@@ -73,6 +73,23 @@ def make_app(task=None) -> FastAPI:
     return app
 
 
+@pytest.mark.parametrize(("voice", "rules", "available"), [
+    ("female", [], False),
+    ("female", [{"enabled": False}], False),
+    ("female", [{"enabled": False}, {"enabled": True}], True),
+    ("none", [{"enabled": True}], False),
+])
+def test_dashboard_megaphone_requires_saved_enabled_announcement_and_voice(voice, rules, available):
+    app = make_app()
+    app.state.settings.announcement_voice = voice
+    app.state.settings.announcements = rules
+    response = TestClient(app).get("/")
+    assert response.status_code == 200
+    button = re.search(r"<button\b[^>]*\bdata-play-announcements\b[^>]*>", response.text)
+    assert button
+    assert (" disabled" not in button.group()) == available
+
+
 def test_add_shortcut_opens_the_bundled_file_only_from_the_local_dashboard(monkeypatch, tmp_path):
     app = make_app()
     app.state.siri_shortcut = tmp_path / "Get Caelus Forecast.shortcut"

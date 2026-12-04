@@ -92,12 +92,16 @@ exit 0
         encoding="utf-8",
     )
     fake_python.chmod(0o755)
+    fake_espeak = tmp_path / "espeak-ng"
+    fake_espeak.write_text("#!/bin/sh\nexit 0\n")
+    fake_espeak.chmod(0o755)
     runtime = tmp_path / "runtime"
     environment = {
         **os.environ,
         "CAELUS_INSTALL_DIR": str(runtime),
         "CAELUS_PYTHON": str(fake_python),
         "XDG_CONFIG_HOME": str(tmp_path / "config"),
+        "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}",
     }
 
     subprocess.run(
@@ -298,3 +302,27 @@ def test_windows_installer_requires_python_311() -> None:
     installer = (ROOT / "install.ps1").read_text()
     assert "sys.version_info >= (3, 11)" in installer
     assert "Python 3.11 or newer is required" in installer
+
+
+def test_linux_installer_requires_espeak_before_writing_runtime(tmp_path) -> None:
+    fake_bin = tmp_path / "bin"
+    fake_bin.mkdir()
+    (fake_bin / "dirname").symlink_to("/usr/bin/dirname")
+    uname = fake_bin / "uname"
+    uname.write_text("#!/bin/sh\nprintf 'Linux\\n'\n")
+    uname.chmod(0o755)
+    runtime = tmp_path / "runtime"
+    result = subprocess.run(
+        ["/bin/bash", str(ROOT / "install.sh")], capture_output=True, text=True,
+        env={**os.environ, "PATH": str(fake_bin), "CAELUS_PYTHON": sys.executable, "CAELUS_INSTALL_DIR": str(runtime)},
+    )
+    assert result.returncode != 0
+    assert "eSpeak NG is required" in result.stderr
+    assert not runtime.exists()
+
+
+def test_windows_installer_requires_espeak_and_uses_winget() -> None:
+    installer = (ROOT / "install.ps1").read_text()
+    assert "Get-Command espeak-ng.exe -CommandType Application" in installer
+    assert "install --id eSpeak-NG.eSpeak-NG --exact --source winget" in installer
+    assert installer.index('throw "eSpeak NG is required.') < installer.index("$Directories = @(")

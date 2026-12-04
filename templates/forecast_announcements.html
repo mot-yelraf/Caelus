@@ -32,13 +32,6 @@
               <label class="field"><span>{{ t('Time') }}</span><input type="time" required data-rule-time></label>
             </div>
             <fieldset>
-              <legend>{{ t('Time and location') }}</legend>
-              <div class="announcement-options">
-                <label class="announcement-check"><input type="checkbox" data-rule-switch="current_time"><span>{{ t('Current time') }}</span></label>
-                <label class="announcement-check"><input type="checkbox" data-rule-switch="location"><span>{{ t('Location') }}</span></label>
-              </div>
-            </fieldset>
-            <fieldset>
               <legend>{{ t('Days of the week') }}</legend>
               <div class="announcement-options">
                 {% for day in announcement_weekdays %}
@@ -49,6 +42,8 @@
             <fieldset>
               <legend>{{ t('What to announce') }}</legend>
               <div class="announcement-options">
+                <label class="announcement-check"><input type="checkbox" data-rule-switch="current_time"><span>{{ t('Current time') }}</span></label>
+                <label class="announcement-check"><input type="checkbox" data-rule-switch="location"><span>{{ t('Location') }}</span></label>
                 <label class="announcement-check"><input type="checkbox" data-rule-switch="today"><span>{{ t('Today’s forecast') }}</span></label>
                 <label class="announcement-check"><input type="checkbox" data-rule-switch="daylight"><span>{{ t('Sunlight today') }}</span></label>
                 <label class="announcement-check"><input type="checkbox" data-rule-switch="moon"><span>{{ t('Moon phase') }}</span></label>

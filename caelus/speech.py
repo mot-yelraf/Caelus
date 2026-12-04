@@ -9,11 +9,13 @@ import subprocess
 import sys
 import tempfile
 import wave
+from html import escape
 from pathlib import Path
 
 from caelus.localization import DisplayLocale
 
 VOICE_CHOICES = ("none", "male", "female")
+SPEECH_PAUSE_MS = 10
 SAY = Path("/usr/bin/say")
 # Candidates are ordered female, then male, within each Apple locale.
 APPLE_VOICES = {
@@ -91,13 +93,10 @@ def _render_say(text: str, apple_locale: str, voice: str, output: Path) -> bytes
 
 def _espeak_executable() -> str | None:
     found = shutil.which("espeak-ng")
-    if found:
+    if found or os.name != "nt":
         return found
-    if os.name == "nt":
-        candidates = [Path(os.environ.get(key, "C:/Program Files")) / "eSpeak NG/espeak-ng.exe"
-                      for key in ("ProgramFiles", "ProgramFiles(x86)")]
-    else:
-        candidates = [Path("/opt/homebrew/bin/espeak-ng"), Path("/usr/local/bin/espeak-ng")]
+    candidates = [Path(os.environ[key]) / "eSpeak NG/espeak-ng.exe"
+                  for key in ("ProgramW6432", "ProgramFiles", "ProgramFiles(x86)") if os.environ.get(key)]
     return next((str(path) for path in candidates if path.is_file()), None)
 
 
@@ -110,32 +109,34 @@ def _read_audio(output: Path) -> bytes:
     return output.read_bytes()
 
 
-def render_speech(text: str, locale: DisplayLocale, voice: str) -> tuple[bytes, str]:
-    """Return a WAV and the engine used, falling back if macOS say cannot render."""
-    if voice not in VOICE_CHOICES[1:] or not text.strip():
+def render_speech(text: str | list[str], locale: DisplayLocale, voice: str) -> tuple[bytes, str]:
+    """Render one or more spoken items to a WAV using the host's speech engine."""
+    parts = [part.strip() for part in ([text] if isinstance(text, str) else text) if part.strip()]
+    if voice not in VOICE_CHOICES[1:] or not parts:
         raise ValueError("Select Male or Female to enable speech.")
     apple_locale, espeak_locale = _voice_locales(locale)
-    errors = []
     with tempfile.TemporaryDirectory(prefix="caelus-speech-") as directory:
         output = Path(directory) / "speech.wav"
-        if platform.system() == "Darwin" and SAY.is_file():
+        if platform.system() == "Darwin":
+            # Keep embedded commands in configured names and provider text literal.
+            spoken = f" [[slnc {SPEECH_PAUSE_MS}]] ".join(
+                part.translate(str.maketrans("[]", "［］")) for part in parts
+            )
             try:
-                return _render_say(text, apple_locale, voice, output), "macOS say"
+                return _render_say(spoken, apple_locale, voice, output), "macOS say"
             except (OSError, RuntimeError, subprocess.TimeoutExpired) as exc:
-                errors.append(f"macOS say: {exc}")
-                output.unlink(missing_ok=True)
+                raise RuntimeError(f"macOS say: {exc}") from exc
         executable = _espeak_executable()
-        if executable:
-            try:
-                variant = "m2" if voice == "male" else "f2"
-                _run([executable, "-v", f"{espeak_locale}+{variant}", "-w", str(output), "--stdin"],
-                     text=text.encode("utf-8"))
-                return _read_audio(output), "eSpeak NG"
-            except (OSError, EOFError, RuntimeError, ValueError, subprocess.TimeoutExpired, wave.Error) as exc:
-                errors.append(f"eSpeak NG: {exc}")
-        else:
-            errors.append("Install eSpeak NG on the Caelus host to enable speech.")
-    raise RuntimeError(" ".join(errors))
+        if not executable:
+            raise RuntimeError("Install eSpeak NG on the Caelus host to enable speech.")
+        variant = "m2" if voice == "male" else "f2"
+        spoken = f' <break time="{SPEECH_PAUSE_MS}ms"/> '.join(escape(part, quote=False) for part in parts)
+        try:
+            _run([executable, "-v", f"{espeak_locale}+{variant}", "-m", "-w", str(output), "--stdin"],
+                 text=spoken.encode("utf-8"))
+            return _read_audio(output), "eSpeak NG"
+        except (OSError, EOFError, RuntimeError, ValueError, subprocess.TimeoutExpired, wave.Error) as exc:
+            raise RuntimeError(f"eSpeak NG: {exc}") from exc
 
 
 async def play_on_host(audio: bytes) -> None:

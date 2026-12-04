@@ -32,10 +32,9 @@
         <div>
           <div class="station-intro-heading">
             <p class="eyebrow">{{ t('Personal weather station') }}</p>
-            <button type="button" class="station-announcement-trigger" data-play-announcements aria-label="{{ t('Play announcements') }}" title="{{ t('Play announcements') }}">
+            <button type="button" class="station-announcement-trigger" data-play-announcements aria-label="{{ t('Play announcements') }}" title="{{ t('Play announcements') }}"{% if settings.announcement_voice == 'none' or not (settings.announcements | selectattr('enabled') | first) %} disabled{% endif %}>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10v4a2 2 0 0 0 2 2h5l8 4V4l-8 4H5a2 2 0 0 0-2 2Zm7-2v8m-5 0 1.4 5h3L8 16m13-6a3 3 0 0 1 0 4"/></svg>
             </button>
-            <p class="station-announcement-status" data-announcement-status role="status"></p>
           </div>
           <h1 id="station-title">{{ settings.location_name or t('Your weather, alive.') }}</h1><p class="station-subtitle"><span class="station-state {{ 'is-live' if station.get('reporting') else 'is-waiting' }}" data-station-state><span class="status-dot" aria-hidden="true"></span><span data-station-state-label>{{ t('Station reporting' if station.get('reporting') else 'Station offline') }}</span></span> : <span data-observation-status>{% if latest %}{{ t('Last observation') }} <time datetime="{{ latest.get('timestamp', '') }}">{{ latest_observation_time }}</time>{% else %}{{ t('Waiting for the first gateway observation') }}{% endif %}</span></p>
         </div>

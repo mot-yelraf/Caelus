@@ -16,6 +16,10 @@ command -v "$PYTHON_BIN" >/dev/null 2>&1 || fail "Python 3.11 or newer was not f
 "$PYTHON_BIN" -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 11) else 1)' \
   || fail "Python 3.11 or newer is required."
 
+if [ "$(uname -s)" = "Linux" ] && ! command -v espeak-ng >/dev/null 2>&1; then
+  fail "eSpeak NG is required. Install the espeak-ng package with your system package manager (for example, sudo apt install espeak-ng), then rerun this installer."
+fi
+
 remembered_install_dir=""
 if [ -f "$INSTALL_STATE_FILE" ]; then
   IFS= read -r remembered_install_dir < "$INSTALL_STATE_FILE" || true
