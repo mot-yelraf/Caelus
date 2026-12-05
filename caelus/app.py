@@ -11,7 +11,7 @@ from fastapi.templating import Jinja2Templates
 from caelus.settings import AppSettings
 from caelus.announcements import AnnouncementScheduler
 from caelus.archives import ArchiveWorker, WeeklyArchives
-from caelus.archive_sftp import SFTPArchiveWorker
+from caelus.archive_copy import ArchiveCopyWorker
 from caelus.theme_manager import ThemeManager
 from caelus.data_logger import DataLogger
 from caelus.adapters import EcowittAdapter
@@ -68,7 +68,7 @@ def create_app(*, weather_adapter: WeatherAdapter | None = None) -> FastAPI:
             initialization = asyncio.create_task(_initialize_optional_services(app))
             app.state.announcement_scheduler.start()
             app.state.archive_worker.start()
-            app.state.archive_sftp_worker.start()
+            app.state.archive_copy_worker.start()
             if app.state.siri_playback is not None:
                 await app.state.siri_playback.start()
             yield
@@ -81,7 +81,7 @@ def create_app(*, weather_adapter: WeatherAdapter | None = None) -> FastAPI:
                 finally:
                     try:
                         try:
-                            await app.state.archive_sftp_worker.stop()
+                            await app.state.archive_copy_worker.stop()
                         finally:
                             await app.state.archive_worker.stop()
                     finally:
@@ -130,13 +130,13 @@ def create_app(*, weather_adapter: WeatherAdapter | None = None) -> FastAPI:
     stores = {key: runtime.data_logger for key, runtime in app.state.stations.items()}
     archives = WeeklyArchives(archive_directory, create_directory=not archive_override,
                               daily_directory=BASE_DIR.parent / "data" / "archives" / "daily")
-    app.state.archive_sftp_worker = SFTPArchiveWorker(
+    app.state.archive_copy_worker = ArchiveCopyWorker(
         archives, BASE_DIR.parent / "data" / "archive_uploads.db", app.state.settings,
     )
     app.state.archive_worker = ArchiveWorker(
         archives,
         stores or {app.state.settings.weather_adapter: app.state.data_logger},
-        app.state.settings, app.state.station_lock, app.state.archive_sftp_worker.refresh,
+        app.state.settings, app.state.station_lock, app.state.archive_copy_worker.refresh,
     )
     app.state.announcement_scheduler = AnnouncementScheduler(app.state, BASE_DIR.parent / "data" / "announcements.db")
     shortcut = installed_shortcut(BASE_DIR.parent)

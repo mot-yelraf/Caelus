@@ -690,6 +690,11 @@ body:is([data-metric-tile-style="brass"], [data-metric-tile-style="brass_mahogan
 .metric-style-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.75rem; }
 .field.wide, .toggle-field.wide { grid-column: 1 / -1; }
 .field { display: grid; gap: 0.42rem; color: var(--surface-ink); font-size: 0.72rem; font-weight: 700; }
+.archive-settings-column { display: grid; align-content: start; gap: 1rem; min-width: 0; }
+.field[data-archive-destination-field][hidden] { display: none; }
+.archive-folder-controls { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.archive-folder-controls input { flex: 1 1 15rem; }
+.archive-folder-controls button[hidden] { display: none; }
 .field input, .field select { width: 100%; min-width: 0; height: 2.75rem; padding: 0 0.75rem; border: 1px solid var(--surface-border); border-radius: 0.6rem; outline: none; background: var(--surface-light); color: var(--surface-ink); }
 /* Native dropdown chrome can override rounded borders on macOS. */
 .settings-dialog .field select { -webkit-appearance: none; appearance: none; padding-inline-end: 2.25rem; }

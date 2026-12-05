@@ -313,7 +313,7 @@ Select **Save Data** to apply changes to retention. Download buttons start an ex
 
 Enable **Auto-archive readings** before saving to preserve readings past the active retention window. Caelus stages each day locally at midnight. At midnight ending Sunday, it rolls up the previous Monday–Sunday files into one SQLite file and deletes the daily files once the weekly file is verified. Each weekly file contains full-resolution readings from all stations, with each station identified separately. Copy the completed weekly files from the folder shown in Data to external storage. Caelus retains daily files and unarchived active readings when a rollover fails. See the [archive setup and backup instructions](../README.md#weekly-observation-archives).
 
-Enable **Copy weekly archives over SFTP** to copy finished weekly files to a server or NAS. Enter an **SFTP destination** that includes the account, host, and absolute folder path, then select **Save Data**. See the [SSH setup and transfer details](../README.md#remote-copies-over-sftp).
+In **Weekly Archive Destination**, choose **Local only**, **Synced folder**, or **SFTP**. For a synced folder, use **Choose Folder** in the local dashboard to select or create a folder managed by your cloud storage app. From a remote dashboard, enter the folder's absolute path on the Caelus host. For SFTP, enter the destination URL with the account, host, and absolute folder path. Select **Save Data** to apply the choice. The Data pane reports copy status, and your cloud storage app reports upload progress. See the [weekly archive destination setup](../README.md#weekly-archive-destinations).
 
 ## Dashboard Overview
 

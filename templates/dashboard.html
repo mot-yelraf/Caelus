@@ -386,11 +386,30 @@
               </div>
             </section>
             <section class="settings-pane" data-pane="data" hidden><div class="pane-heading"><div><h3>{{ t('History') }}</h3></div></div><div class="field-grid"><label class="field"><span>{{ t('Retention') }}</span><div class="input-unit"><input type="number" name="retention_days" min="30" max="366" value="{{ settings.retention_days }}" required /><em>{{ t('days') }}</em></div></label><div class="field"><span>{{ t('Download Data') }}</span><div class="data-actions"><a class="button-secondary" href="/export?format=csv{% if active_station %}&amp;station={{ active_station }}{% endif %}">{{ t('Download CSV') }}</a><a class="button-secondary" href="/export?format=json{% if active_station %}&amp;station={{ active_station }}{% endif %}">{{ t('Download JSON') }}</a></div></div>
-              <label class="toggle-field wide"><input type="checkbox" name="auto_archive"{% if settings.auto_archive %} checked{% endif %}><span class="toggle-track" aria-hidden="true"></span><span><strong>{{ t('Auto-archive readings') }}</strong><small>{{ t('Save daily files locally and combine them into one weekly file at the end of Sunday.') }}</small></span></label>
-              {% if archive_directory %}<div class="field wide"><span>{{ t('Archive folder') }}</span><code class="archive-directory">{{ archive_directory }}</code><small data-archive-status aria-live="polite"></small></div>{% endif %}
-              <label class="toggle-field wide"><input type="checkbox" name="archive_sftp_enabled"{% if settings.archive_sftp_enabled %} checked{% endif %}><span class="toggle-track" aria-hidden="true"></span><span><strong>{{ t('Copy weekly archives over SFTP') }}</strong><small>{{ t('Use an SSH key and a trusted host key configured on the Caelus host.') }}</small></span></label>
-              <label class="field wide"><span>{{ t('SFTP destination') }}</span><input type="url" name="archive_sftp_url" value="{{ settings.archive_sftp_url }}" placeholder="sftp://backup@server/caelus" maxlength="2048"></label>
-              <small class="field wide" data-archive-sftp-status aria-live="polite"></small>
+              <div class="archive-settings-column">
+                <label class="toggle-field"><input type="checkbox" name="auto_archive"{% if settings.auto_archive %} checked{% endif %}><span class="toggle-track" aria-hidden="true"></span><span><strong>{{ t('Auto-archive readings') }}</strong><small>{{ t('Save daily files locally and combine them into one weekly file at the end of Sunday.') }}</small></span></label>
+                {% if archive_directory %}<div class="field"><span>{{ t('Archive folder') }}</span><code class="archive-directory">{{ archive_directory }}</code><small data-archive-status aria-live="polite"></small></div>{% endif %}
+              </div>
+              <div class="archive-settings-column">
+                {% set destination = settings.archive_destination %}
+                <label class="field"><span>{{ t('Weekly Archive Destination') }}</span><select name="archive_destination">
+                  {% for value, label in [('local', 'Local only'), ('folder', 'Synced folder'), ('sftp', 'SFTP')] %}<option value="{{ value }}"{% if destination == value %} selected{% endif %}>{{ t(label) }}</option>{% endfor %}
+                </select></label>
+                <div class="field" data-archive-destination-field="folder"{% if destination != 'folder' %} hidden{% endif %}>
+                  <label for="archiveFolderPath">{{ t('Synced folder path') }}</label>
+                  <div class="archive-folder-controls">
+                    <input id="archiveFolderPath" type="text" name="archive_folder_path" value="{{ settings.archive_folder_path }}" maxlength="2048" aria-describedby="archiveFolderHelp" required{% if destination != 'folder' %} disabled{% endif %}>
+                    <button type="button" class="button-secondary" data-choose-archive-folder{% if archive_host_folder_picker %} data-host-picker{% else %} hidden{% endif %}>{{ t('Choose Folder') }}</button>
+                  </div>
+                  <small id="archiveFolderHelp">{{ t('Enter the absolute path to a folder managed by your cloud storage app on the Caelus host.') }}</small>
+                </div>
+                <label class="field" data-archive-destination-field="sftp"{% if destination != 'sftp' %} hidden{% endif %}>
+                  <span>{{ t('SFTP destination') }}</span>
+                  <input type="url" name="archive_sftp_url" value="{{ settings.archive_sftp_url }}" placeholder="sftp://backup@server/caelus" maxlength="2048" aria-describedby="archiveSftpHelp" required{% if destination != 'sftp' %} disabled{% endif %}>
+                  <small id="archiveSftpHelp">{{ t('Use an SSH key and a trusted host key configured on the Caelus host.') }}</small>
+                </label>
+                <small class="field" data-archive-copy-status aria-live="polite"></small>
+              </div>
               </div><div class="pane-actions"><button type="button" data-save-pane="data">{{ t('Save Data') }}</button></div></section>
           </div>
         </div>

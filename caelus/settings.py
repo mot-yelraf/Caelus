@@ -14,6 +14,8 @@ SCENE_THEMES = {"garden", "island", "river", "desert"}
 LEGACY_THEME_MAP = {"light": "garden", "dark": "river", "midnight": "island"}
 ALLOWED_THEMES = SCENE_THEMES | set(LEGACY_THEME_MAP)
 ALLOWED_EXPORT_FORMATS = {"csv", "json"}
+ARCHIVE_DESTINATIONS = ("local", "folder", "sftp")
+FOLDER_PATH_ERROR = "Enter an absolute path to a local synced folder on the Caelus host."
 ALLOWED_FORECAST_PROVIDERS = {"met_no", "open_meteo", "us"}
 ALLOWED_METRIC_TILE_STYLES = {"theme", "chrome", "brass", "brass_mahogany"}
 ALLOWED_METRIC_DISPLAY_STYLES = {"graph24hr", "graph6hr", "gauge"}
@@ -119,10 +121,17 @@ class AppSettings:
     retention_days: int = 366
     auto_archive: bool = False
     archive_timezone: str = ""
-    archive_sftp_enabled: bool = False
     archive_sftp_url: str = ""
+    archive_sftp_enabled: bool = False
+    archive_folder_path: str = ""
+    archive_destination_mode: str = ""
     export_format: str = "csv"
     windy_iframe_url: str = "https://embed.windy.com/embed2.html"
+
+    @property
+    def archive_destination(self) -> str:
+        """Return the copy destination, including for older SFTP settings."""
+        return self.archive_destination_mode or ("sftp" if self.archive_sftp_enabled else "local")
 
     @classmethod
     def load(cls, theme_manager: Any | None = None) -> "AppSettings":
@@ -185,10 +194,20 @@ class AppSettings:
         if name == "windy_iframe_url":
             return validate_windy_iframe_url(str(value))
         if name == "archive_sftp_url":
-            from caelus.archive_sftp import parse_sftp_destination
+            from caelus.archive_copy import parse_sftp_destination
             if isinstance(value, str) and not value.strip():
                 return ""
             return parse_sftp_destination(value).url
+        if name == "archive_folder_path":
+            if value == "" or (
+                isinstance(value, str) and len(value) <= 2048 and value.isprintable() and Path(value).is_absolute()
+            ):
+                return value
+            raise ValueError(FOLDER_PATH_ERROR)
+        if name == "archive_destination_mode":
+            if value == "" or value in ARCHIVE_DESTINATIONS:
+                return value
+            raise ValueError("Unsupported weekly archive destination.")
         if name == "theme":
             return normalize_theme(value)
         if name == "language_mode":

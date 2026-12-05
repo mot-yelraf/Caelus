@@ -892,9 +892,53 @@ function displayClock(value, fallback) {
   refreshStationConnections();
   window.setInterval(() => { if (dialog.open) refreshStationConnections(); }, 5000);
 
+  const archiveDestination = form.querySelector('[name="archive_destination"]');
+  const archiveDestinationFields = form.querySelectorAll("[data-archive-destination-field]");
+  const chooseArchiveFolder = form.querySelector("[data-choose-archive-folder]");
+  const archiveFolderPath = form.querySelector('[name="archive_folder_path"]');
+  function syncArchiveDestinationFields() {
+    archiveDestinationFields.forEach((field) => {
+      const active = field.dataset.archiveDestinationField === archiveDestination.value;
+      field.hidden = !active;
+      field.querySelector("input").disabled = !active;
+    });
+  }
+  archiveDestination?.addEventListener("change", syncArchiveDestinationFields);
+  function updateFolderPickerAvailability() {
+    if (chooseArchiveFolder) {
+      chooseArchiveFolder.hidden = !chooseArchiveFolder.hasAttribute("data-host-picker")
+        && typeof window.pywebview?.api?.choose_archive_folder !== "function";
+    }
+  }
+  window.addEventListener("pywebviewready", updateFolderPickerAvailability);
+  updateFolderPickerAvailability();
+  chooseArchiveFolder?.addEventListener("click", async () => {
+    chooseArchiveFolder.disabled = true;
+    try {
+      let folder;
+      if (typeof window.pywebview?.api?.choose_archive_folder === "function") {
+        folder = await window.pywebview.api.choose_archive_folder();
+      } else {
+        const response = await mutationFetch("/api/archives/choose-folder", {
+          method: "POST", body: new URLSearchParams({csrf_token: csrfToken}),
+        });
+        if (!response.ok) throw new Error();
+        ({folder} = await response.json());
+      }
+      if (folder && dialog.open && archiveDestination.value === "folder") {
+        archiveFolderPath.value = folder;
+        archiveFolderPath.focus();
+      }
+    } catch (_error) {
+      showToast(settingsStatus, t("Could not open the folder picker."), true);
+    } finally {
+      chooseArchiveFolder.disabled = false;
+    }
+  });
+
   async function refreshArchiveStatus() {
     const status = form.querySelector("[data-archive-status]");
-    const remote = form.querySelector("[data-archive-sftp-status]");
+    const remote = form.querySelector("[data-archive-copy-status]");
     if (!dialog.open || !remote || remote.closest("[data-pane]").hidden) return;
     try {
       const response = await fetch("/api/archives/status", {cache: "no-store"});
@@ -906,8 +950,9 @@ function displayClock(value, fallback) {
           : result.last_success ? t("Last successful archive check: {time}", {time: checkTime(result.last_success)})
           : t("Waiting for the first archive check.");
       }
-      remote.textContent = !result.sftp_enabled ? t("SFTP copies are off.") : result.sftp_error ? t(result.sftp_error)
-        : result.sftp_last_success ? t("Last successful SFTP copy: {time}", {time: checkTime(result.sftp_last_success)})
+      remote.textContent = result.destination === "local" ? "" : result.copy_error ? t(result.copy_error)
+        : result.copy_last_success ? t(result.destination === "sftp" ? "Last successful SFTP copy: {time}"
+          : "Last successful synced folder copy: {time}", {time: checkTime(result.copy_last_success)})
         : t("Waiting for a weekly archive to copy.");
     } catch (_error) {
       if (status) status.textContent = t("Archive status unavailable.");
@@ -2697,6 +2742,7 @@ function displayClock(value, fallback) {
       // originalTheme remains the persisted theme for cancel-time restoration.
       dialog.showModal();
       body.classList.add("modal-open");
+      syncArchiveDestinationFields();
       activatePane(saved.pane, true);
       applyThemeInput(themeInputs().find((input) => input.checked));
       applyTileStyle(tileStyleSelect?.value || originalTileStyle);
