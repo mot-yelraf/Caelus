@@ -8,7 +8,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-import caelus.archive_sftp as sftp
+import caelus.archive_copy as sftp
 from caelus.archives import WeeklyArchives
 from caelus.routes import register_routes
 from caelus.settings import AppSettings
@@ -42,7 +42,7 @@ def test_data_pane_saves_opt_in_sftp_settings_without_persisting_passwords(tmp_p
     app = FastAPI()
     app.state.settings = AppSettings()
     app.state.csrf_token = "test-token"
-    app.state.archive_sftp_worker = SimpleNamespace(refresh=refresh, last_success=None, error=None)
+    app.state.archive_copy_worker = SimpleNamespace(refresh=refresh, last_success=None, error=None)
     register_routes(app)
     token = {"csrf_token": "test-token"}
     with TestClient(app) as client:
@@ -81,7 +81,7 @@ def test_weekly_copy_is_verified_retried_and_skips_daily_staging(tmp_path, monke
     daily = archive.daily_directory / f"caelus-{date.fromisocalendar(2026, 49, 1) + timedelta(days=1)}.sqlite"
     daily.write_bytes(b"daily input")
     settings = AppSettings(archive_sftp_enabled=True, archive_sftp_url=DESTINATION)
-    worker = sftp.SFTPArchiveWorker(archive, tmp_path / "uploads.db", settings)
+    worker = sftp.ArchiveCopyWorker(archive, tmp_path / "uploads.db", settings)
     monkeypatch.setattr(sftp.shutil, "which", lambda _: "/usr/bin/sftp")
     remote = {}
     commands_seen = []

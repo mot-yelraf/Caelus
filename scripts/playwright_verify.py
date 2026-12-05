@@ -578,10 +578,43 @@ def verify_metric_finishes(page: Page, base_url: str) -> None:
     auto_archive = data_pane.locator('[name="auto_archive"]')
     expect(data_pane.get_by_text('Auto-archive readings', exact=True)).to_be_visible()
     expect(data_pane.get_by_text('Save daily files locally and combine them into one weekly file at the end of Sunday.')).to_be_visible()
-    remote_copy = data_pane.locator('[name="archive_sftp_enabled"]')
-    expect(remote_copy).not_to_be_checked()
-    remote_copy.locator('xpath=..').click()
+    archive_destination = data_pane.get_by_label('Weekly Archive Destination')
+    folder_path = data_pane.get_by_label('Synced folder path')
     destination = data_pane.get_by_label('SFTP destination')
+    expect(archive_destination).to_have_value('local')
+    expect(folder_path).to_be_hidden()
+    expect(destination).to_be_hidden()
+    columns = data_pane.locator(".archive-settings-column")
+    assert columns.first.bounding_box()["x"] < columns.last.bounding_box()["x"]
+    viewport = page.viewport_size
+    page.set_viewport_size({"width": 720, "height": 900})
+    left, right = columns.first.bounding_box(), columns.last.bounding_box()
+    assert left["x"] == right["x"] and right["y"] >= left["y"] + left["height"]
+    page.set_viewport_size(viewport)
+    archive_destination.select_option('folder')
+    expect(folder_path).to_be_visible()
+    page.evaluate("""folder => {
+        let selection = folder;
+        window.pywebview = {api: {choose_archive_folder: async () => {
+            const result = selection;
+            selection = null;
+            return result;
+        }}};
+        window.dispatchEvent(new Event("pywebviewready"));
+    }""", str(RESULTS))
+    choose_folder = data_pane.get_by_role('button', name='Choose Folder')
+    choose_folder.click()
+    expect(folder_path).to_have_value(str(RESULTS))
+    choose_folder.click()
+    expect(folder_path).to_have_value(str(RESULTS))
+    page.locator('[data-save-pane="data"]').click()
+    expect(page.locator('[data-settings-status]')).to_have_text('Data saved.')
+    expect(archive_destination).to_have_value('folder')
+    expect(folder_path).to_have_value(str(RESULTS))
+    assert page.request.get(f"{base_url}/api/archives/status").json()["destination"] == "folder"
+    archive_destination.select_option('sftp')
+    expect(folder_path).to_be_hidden()
+    expect(destination).to_be_visible()
     destination.fill('sftp://backup@server.example/weekly')
     expect(auto_archive).not_to_be_checked()
     auto_archive.locator('xpath=..').click()
@@ -589,7 +622,7 @@ def verify_metric_finishes(page: Page, base_url: str) -> None:
     page.locator('[data-save-pane="data"]').click()
     expect(page.locator('[data-settings-status]')).to_have_text('Data saved.')
     expect(auto_archive).to_be_checked()
-    expect(remote_copy).to_be_checked()
+    expect(archive_destination).to_have_value('sftp')
     expect(destination).to_have_value('sftp://backup@server.example/weekly')
     expect(page.locator('[data-windy-map]')).to_have_attribute('src', old_map)
     page.locator('[data-settings-pane="appearance"]').click()

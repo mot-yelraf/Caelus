@@ -58,6 +58,7 @@ def _fake_webview(calls: list) -> tuple[SimpleNamespace, SimpleNamespace]:
     window = SimpleNamespace(
         events=SimpleNamespace(shown=FakeEvent()),
         native=SimpleNamespace(Icon=None),
+        expose=lambda callback: calls.append(("expose", callback.__name__)),
     )
 
     def create_window(*args, **kwargs):
@@ -65,10 +66,41 @@ def _fake_webview(calls: list) -> tuple[SimpleNamespace, SimpleNamespace]:
         return window
 
     webview = SimpleNamespace(
+        FileDialog=SimpleNamespace(FOLDER=20),
         create_window=create_window,
         start=lambda *args, **kwargs: calls.append(("start", args, kwargs)),
     )
     return webview, window
+
+
+def test_archive_folder_picker_exposes_only_loopback_and_checks_page_origin(monkeypatch, tmp_path):
+    base_url = "http://127.0.0.1:8767/"
+    current = base_url
+    exposed = []
+    picked = []
+
+    def pick(dialog_type):
+        picked.append(dialog_type)
+        return (str(tmp_path),) if len(picked) == 1 else None
+
+    window = SimpleNamespace(
+        get_current_url=lambda: current, expose=exposed.append, create_file_dialog=pick,
+    )
+    monkeypatch.setattr(desktop.sys, "platform", "linux")
+    desktop.expose_archive_folder_picker(window, "http://weather.example:8767/", 20)
+    assert not exposed
+    desktop.expose_archive_folder_picker(window, base_url, 20)
+    (choose,) = exposed
+    current = "http://127.0.0.1:8768/"
+    assert choose() is None
+    assert not picked
+    current = base_url + "?station=ecowitt"
+    assert choose() == str(tmp_path)
+    assert choose() is None
+    assert picked == [20, 20]
+    monkeypatch.setattr(desktop.sys, "platform", "darwin")
+    monkeypatch.setattr(desktop, "choose_host_folder", lambda: str(tmp_path))
+    assert choose() == str(tmp_path)
 
 
 def test_desktop_icons_are_present_and_transparent() -> None:
@@ -294,7 +326,7 @@ def test_gui_starts_and_stops_only_the_server_it_owns(
     assert calls[0][0] == "create"
     assert calls[0][2]["width"] == 1600
     assert calls[0][2]["min_size"] == (1100, 700)
-    assert calls[1] == ("start", (), {})
+    assert calls[1:] == [("expose", "choose_archive_folder"), ("start", (), {})]
 
 
 def test_gui_cleans_up_orphans_after_attaching_to_an_existing_server(

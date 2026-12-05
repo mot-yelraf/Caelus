@@ -25,10 +25,12 @@ from caelus.gateway import EcowittGatewayError
 from caelus.station import EcowittStationSetup, save_settings_changes
 from caelus.observations import METRIC_UNITS
 from caelus.location import resolve_ip_location
+from caelus.folder_picker import choose_host_folder, folder_picker_available
 from caelus.localization import resolve_display_locale
 from caelus.metrics import build_24_hour_metric_cards, build_daily_graph_metrics, metric_display_options
 from caelus.settings import (
     ALLOWED_EXPORT_FORMATS,
+    FOLDER_PATH_ERROR,
     AppSettings,
     build_windy_iframe_url,
     normalize_theme,
@@ -212,6 +214,7 @@ def register_routes(app: FastAPI) -> None:
                 "settings": settings,
                 "archive_directory": app.state.archive_worker.archive.directory
                 if hasattr(app.state, "archive_worker") else None,
+                "archive_host_folder_picker": local_dashboard(request) and folder_picker_available(),
                 "locale": locale,
                 "t": locale.translate,
                 "translate_weather": locale.language in TARGETS and bool(getattr(app.state, "weather_translator", None)),
@@ -353,6 +356,8 @@ def register_routes(app: FastAPI) -> None:
         metric_display_styles: str | None = Form(None),
         retention_days: int | None = Form(None),
         auto_archive: bool | None = Form(None),
+        archive_destination: str | None = Form(None),
+        archive_folder_path: str | None = Form(None),
         archive_sftp_enabled: bool | None = Form(None),
         archive_sftp_url: str | None = Form(None),
         export_format: str | None = Form(None),
@@ -457,11 +462,26 @@ def register_routes(app: FastAPI) -> None:
                     candidate.auto_archive = auto_archive
                     if auto_archive and not candidate.archive_timezone:
                         candidate.archive_timezone = candidate.timezone
-                if archive_sftp_enabled is not None:
+                if archive_destination is not None:
+                    candidate.archive_destination_mode = AppSettings._validate_value(
+                        "archive_destination_mode", archive_destination
+                    )
+                    candidate.archive_sftp_enabled = archive_destination == "sftp"
+                    if archive_destination == "folder":
+                        if not archive_folder_path:
+                            raise ValueError(FOLDER_PATH_ERROR)
+                        candidate.archive_folder_path = AppSettings._validate_value("archive_folder_path", archive_folder_path)
+                elif archive_sftp_enabled is not None:
                     candidate.archive_sftp_enabled = archive_sftp_enabled
-                if archive_sftp_url is not None or "archive_sftp_url" in await request.form():
+                    if archive_sftp_enabled:
+                        candidate.archive_destination_mode = "sftp"
+                    elif candidate.archive_destination == "sftp":
+                        candidate.archive_destination_mode = "local"
+                if archive_destination in {None, "sftp"} and (
+                    archive_sftp_url is not None or "archive_sftp_url" in await request.form()
+                ):
                     candidate.archive_sftp_url = AppSettings._validate_value("archive_sftp_url", archive_sftp_url or "")
-                if candidate.archive_sftp_enabled and not candidate.archive_sftp_url:
+                if candidate.archive_destination == "sftp" and not candidate.archive_sftp_url:
                     raise ValueError("Enter an SFTP destination before enabling remote copies.")
             # Accept the former combined pane for clients using an older dashboard.
             if settings_pane in {"all", "appearance", "data-map"} and windy_iframe_url is not None:
@@ -480,9 +500,11 @@ def register_routes(app: FastAPI) -> None:
         archive_worker = getattr(app.state, "archive_worker", None)
         if archive_worker is not None and changes.keys() & {"auto_archive", "retention_days", "archive_timezone"}:
             archive_worker.refresh()
-        sftp_worker = getattr(app.state, "archive_sftp_worker", None)
-        if sftp_worker is not None and changes.keys() & {"archive_sftp_enabled", "archive_sftp_url"}:
-            sftp_worker.refresh(settings_changed=True)
+        copy_worker = getattr(app.state, "archive_copy_worker", None)
+        if copy_worker is not None and changes.keys() & {
+            "archive_destination_mode", "archive_sftp_enabled", "archive_sftp_url", "archive_folder_path",
+        }:
+            copy_worker.refresh(settings_changed=True)
         if settings_pane != "all":
             return JSONResponse({"ok": True, "pane": settings_pane})
         return RedirectResponse(url="/", status_code=303)
@@ -767,19 +789,35 @@ def register_routes(app: FastAPI) -> None:
             ),
         }
 
+    @app.post("/api/archives/choose-folder")
+    async def choose_archive_folder(request: Request, csrf_token: str = Form("")) -> dict[str, str | None]:
+        """Show a native picker on the host running a local browser."""
+        if not local_dashboard(request) or not secrets.compare_digest(csrf_token.encode(), app.state.csrf_token.encode()):
+            raise HTTPException(status_code=403, detail="Local dashboard access required.")
+        try:
+            folder = await asyncio.to_thread(choose_host_folder)
+        except (OSError, ValueError, subprocess.SubprocessError) as exc:
+            logger.warning("Could not open the archive folder picker: %s", exc)
+            raise HTTPException(status_code=503, detail="Could not open the folder picker.") from exc
+        return {"folder": folder}
+
     @app.get("/api/archives/status")
     async def archive_status() -> Response:
         """Report weekly archive progress without running maintenance in a request."""
         worker = getattr(app.state, "archive_worker", None)
-        sftp_worker = getattr(app.state, "archive_sftp_worker", None)
+        copy_worker = getattr(app.state, "archive_copy_worker", None)
         enabled = app.state.settings.auto_archive
+        destination = app.state.settings.archive_destination
         return JSONResponse({
             "enabled": enabled,
             "last_success": worker.last_success if worker else None,
             "error": worker.error if worker and enabled else None,
-            "sftp_enabled": app.state.settings.archive_sftp_enabled,
-            "sftp_last_success": sftp_worker.last_success if sftp_worker else None,
-            "sftp_error": sftp_worker.error if sftp_worker and app.state.settings.archive_sftp_enabled else None,
+            "destination": destination,
+            "copy_last_success": copy_worker.last_success if copy_worker and destination != "local" else None,
+            "copy_error": copy_worker.error if copy_worker and destination != "local" else None,
+            "sftp_enabled": destination == "sftp",
+            "sftp_last_success": copy_worker.last_success if copy_worker and destination == "sftp" else None,
+            "sftp_error": copy_worker.error if copy_worker and destination == "sftp" else None,
         }, headers={"Cache-Control": "no-store"})
 
     @app.get("/api/metrics/range")

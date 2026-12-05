@@ -15,8 +15,10 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 from caelus import __version__
+from caelus.folder_picker import choose_host_folder
 
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -460,6 +462,29 @@ def _configure_linux_rendering() -> None:
         os.environ.setdefault("WEBKIT_DISABLE_DMABUF_RENDERER", "1")
 
 
+def expose_archive_folder_picker(window: Any, base_url: str, dialog_type: int) -> None:
+    """Expose the native folder dialog to the local Caelus desktop page."""
+    origin = urlsplit(base_url)
+    if origin.scheme not in {"http", "https"} or origin.hostname not in {"localhost", "127.0.0.1", "::1"}:
+        return
+
+    def choose_archive_folder() -> str | None:
+        def on_local_page() -> bool:
+            current = urlsplit(window.get_current_url() or "")
+            return (current.scheme, current.netloc) == (origin.scheme, origin.netloc)
+
+        if not on_local_page():
+            return None
+        if sys.platform == "darwin":
+            folder = choose_host_folder()  # pywebview's Cocoa picker omits New Folder.
+        else:
+            selected = window.create_file_dialog(dialog_type)
+            folder = selected[0] if selected else None
+        return folder if on_local_page() else None
+
+    window.expose(choose_archive_folder)
+
+
 def main() -> int:
     """Start or attach to Caelus and open its native desktop window."""
     relaunch_with_macos_app_identity()
@@ -525,6 +550,8 @@ def main() -> int:
             frameless=False,
             confirm_close=True,
         )
+        file_dialog = webview.FileDialog.FOLDER if hasattr(webview, "FileDialog") else webview.FOLDER_DIALOG
+        expose_archive_folder_picker(window, base_url, file_dialog)
         if sys.platform == "darwin":
             quit_observer = _register_macos_quit_cleanup(cleanup)
             window.events.shown += set_macos_app_icon

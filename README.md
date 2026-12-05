@@ -250,8 +250,8 @@ archiving was first enabled.
 The Data pane shows the archive folder and the last successful check. The
 default on macOS is `/Users/<username>/Caelus/data/archives` for a standard
 installation. Daily staging stays in `/Users/<username>/Caelus/data/archives/daily`.
-Copy the completed weekly files from the archive folder to your external storage. For Graphum
-to read files on another mounted drive, set `CAELUS_ARCHIVE_DIR` to that
+Use **Weekly Archive Destination** to copy completed files automatically. For
+Graphum to read files on another mounted drive, set `CAELUS_ARCHIVE_DIR` to that
 existing absolute directory and restart Caelus. Graphum combines archived and
 active readings for the selected station, including any daily files still in staging.
 It includes 90-day, one-year and
@@ -271,10 +271,25 @@ sample for current readings and rain-counter calculations. Disabling archiving
 restores ordinary retention cleanup, and Graphum can still read existing weekly files. For a
 complete backup, copy the active databases as well as the weekly archives.
 
+### Weekly archive destinations
+
+**Local only** is the default. To keep an additional cloud copy, select
+**Synced folder** in **Settings → Data**. On the computer running Caelus, use
+**Choose Folder** to select or create a folder managed by your cloud storage app.
+The picker is available in the desktop app and in a local browser on macOS
+and Windows. A local browser on Linux uses Zenity when installed. From another device
+or a headless host, enter the folder's absolute path on the Caelus host. Select
+**Save Data**. Use a dedicated folder such as
+`/Users/<username>/Dropbox/Caelus`. Caelus verifies and publishes each weekly
+copy there, and your cloud storage app handles the upload. Check that app for
+cloud sync progress. Caelus retries failed copies in the background and reports
+filename conflicts in the Data pane. Choose a separate folder for each Caelus
+installation.
+
 ### Remote copies over SFTP
 
-To copy completed weekly files automatically, enable **Copy weekly archives over
-SFTP** in **Settings → Data**, enter a destination such as
+To copy completed weekly files automatically, choose **SFTP** under
+**Weekly Archive Destination** in **Settings → Data**, enter a destination such as
 `sftp://backup@nas.example.com/caelus`, and select **Save Data**. Use an existing
 remote directory dedicated to this installation. The URL accepts an optional
 port and percent-encoded spaces in the folder path.
