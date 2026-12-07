@@ -1,8 +1,8 @@
 -r requirements.txt
 anyio==4.16.0
-httpx2==2.16.2
+httpx2==2.18.0
 # FastAPI imports opentelemetry._logs, which warns on import starting with API 1.46.
 opentelemetry-api==1.45.3
-playwright==1.65.2
+playwright==1.65.3
 pytest==9.2.0
 ruff==0.17.6
