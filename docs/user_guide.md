@@ -6,7 +6,7 @@ Caelus is a local weather dashboard and history service for Ecowitt LAN gateways
 
 This guide is for day-to-day users. You do not need to understand Python, FastAPI, or SQLite to operate Caelus.
 
-The dashboard overview screenshot was updated from a running Caelus station on October 25, 2026, and includes Feels Like, Wind Chill, and the compact forecast labels. The full-dashboard screenshot was captured on October 19, 2026, before those additions. The Location screenshot was updated on November 19, 2026, using the current interface with controlled example data. Other dashboard screenshots were updated on September 30, 2026. The Station overview, Ecowitt, AcuRite, Oregon Scientific, and Davis screenshots were updated on November 19, 2026, using controlled example data; they do not represent live hardware validation. Other screenshots, including the Mobile Operation graphics, were captured on September 9, 2026. The Location and Station screenshots use example coordinates and a documentation-only gateway address; enter your own values during setup. Your location, readings, gateway model, forecast, lunar view, and available metrics will differ.
+The dashboard overview screenshot was updated from a running Caelus station on October 25, 2026, and includes Feels Like, Wind Chill, and the compact forecast labels. The full-dashboard screenshot was captured on October 19, 2026, before those additions. Other dashboard screenshots were updated on September 30, 2026. The desktop and mobile Settings screenshots were refreshed on December 8, 2026. The Ecowitt, AcuRite, Oregon Scientific, and Davis connection detail screenshots were updated on November 19, 2026. Both sets use controlled example data. Enter your own coordinates and gateway address during setup. Your location, readings, gateway model, forecast, lunar view, and available metrics will differ.
 
 ## Open Caelus
 
@@ -139,7 +139,7 @@ select that section's Save button. Its existing history remains available.
 
 ## Settings
 
-Select the **Settings gear** to the right of the Caelus title to open Settings. The Location pane opens first, and the dialog header shows the Caelus version. Each pane saves independently. A save in one pane does not submit unsaved edits from another pane.
+Select the **Settings gear** to the right of the Caelus title. Settings opens on **Appearance**, the first item in the menu. The menu lists **Appearance**, **Data**, **Forecast**, **Location**, and **Station** in that order. The dialog header shows the Caelus version. Each pane saves independently. A save in one pane does not submit unsaved edits from another pane.
 
 The dialog supports mouse, touch, and keyboard navigation. Closing without saving restores an unsaved theme preview. Saved settings refresh the dashboard automatically while keeping the current pane open and preserving unsaved edits in other panes. Action and warning messages appear as toasts at the top center of the dialog and disappear after five seconds.
 
@@ -263,19 +263,26 @@ Forecast requests send the saved latitude and longitude to the selected provider
 
 ### Appearance
 
-![Appearance settings with the Custom Theme action](screenshots/settings-appearance-custom-themes.png)
+![Settings menu with Appearance selected above Data, Forecast, Location, and Station. The Appearance pane shows Display Style, Language & Region, Map, Metric Tile Style, Metrics, and Theme.](screenshots/settings-appearance.png)
 
-The appearance pane contains three expandable sections:
+Expand any of the six Appearance sections to change its settings.
 
-- **Theme**: Mountain Garden, Sunny Beach, Forest River, Desert Bloom, or a custom image theme. Selecting any theme previews it immediately; **Save Appearance** makes it persistent.
-- **Units**: Imperial (`°F`, mph, inHg, inches) or Metric (`°C`, km/h, hPa, millimetres).
-- **Display Style**: set all metric cards to one initial style, then adjust individual exceptions.
+- **Display Style** sets the initial graph or gauge view for all metric cards or for individual cards.
+- **Language & Region** uses US English or follows the browser’s language and region.
+- **Map** sets the Windy embed URL. Use `https://embed.windy.com/embed2.html`.
+  Caelus adds the saved station coordinates and marker to the displayed map.
+- **Metric Tile Style** sets the finish for all metric tiles.
+- **Metrics** switches between Imperial (`°F`, mph, inHg, inches) and Metric (`°C`, km/h, hPa, millimetres).
+- **Theme** previews Mountain Garden, Sunny Beach, Forest River, Desert Bloom, or a custom image theme as soon as you select it.
 
-Changing units, scenery, or card style does not modify the underlying weather history.
+Select **Save Appearance** to apply your changes. Caelus stores weather history
+in its original units regardless of the display settings.
 
 #### Create a Custom Theme
 
 Select **Custom Theme** at the bottom of the expanded Theme section to open the creator.
+
+![Expanded Theme section showing the Custom Theme button](screenshots/settings-appearance-custom-themes.png)
 
 ![Create Custom Theme dialog](screenshots/custom-theme-dialog.png)
 
@@ -298,11 +305,6 @@ Custom Theme image requirements:
 Caelus converts accepted images to 1920 x 1080 WebP files and creates 480 x 270 WebP thumbnails. On a standard installation, the manifest is stored at `/Users/<name>/Caelus/data/theme_settings/themes.json` on macOS, `/home/<name>/Caelus/data/theme_settings/themes.json` on Linux or Raspberry Pi, or `C:\Users\<name>\Caelus\data\theme_settings\themes.json` on Windows. Processed images are stored beside it under the absolute `data/theme_assets` path for that installation. Back up the entire installed `data` directory to preserve custom themes with settings and history.
 
 Select **Delete** beside a collection to remove that collection and its generated images. If the deleted collection is active, Caelus immediately falls back to Mountain Garden and saves that fallback. Deletion cannot be undone except by restoring a backup or recreating the theme.
-
-The collapsible **Map** section is at the bottom of **Appearance**. The **Windy
-embed URL** must use `https://embed.windy.com/embed2.html`. Caelus adds the
-saved station coordinates and marker to the displayed map. Select **Save Appearance**
-to apply a change.
 
 ### Data
 
@@ -334,7 +336,7 @@ Below the outdoor temperature:
 
 Both values are calculated locally and saved with each new station observation.
 
-Values are displayed in the unit system selected under **Settings > Appearance > Units**. Changing units changes presentation only; stored readings are not rewritten.
+Values are displayed in the unit system selected under **Settings > Appearance > Metrics**. Caelus stores readings in their original units.
 
 ### Today’s Forecast
 
@@ -424,7 +426,7 @@ Connect the phone to that LAN's Wi-Fi, then open Caelus in its browser or from t
   <tr><th>Mobile dashboard</th><th>Mobile settings</th></tr>
   <tr>
     <td><img src="screenshots/caelus-iphone.png" alt="Caelus dashboard on iPhone" width="200"></td>
-    <td><img src="screenshots/caelus-iphone-nav.png" alt="Caelus settings and horizontal navigation on iPhone" width="200"></td>
+    <td><img src="screenshots/caelus-iphone-nav.png" alt="Caelus mobile Settings with Appearance selected in the horizontal menu" width="200"></td>
   </tr>
 </table>
 
@@ -438,8 +440,8 @@ Connect the phone to that LAN's Wi-Fi, then open Caelus in its browser or from t
 
 ### Mobile Settings
 
-1. Tap the **Settings gear** to the right of the title. Settings opens on **Location**, with the Caelus version shown at the top.
-2. Swipe the **menu row horizontally** to reach Station, Forecast, Appearance, and Data. Tap a menu choice to open its pane.
+1. Tap the **Settings gear** to the right of the title. Settings opens on **Appearance**, with the Caelus version shown at the top.
+2. Swipe the **menu row horizontally** to see all five options. Tap a menu choice to open its pane.
 3. Scroll **within the pane** to reach its fields and controls. Edit the values, then tap that pane's **Save** button. Each pane saves independently; Station uses **Find Sensors**, then **Save Gateway**.
 4. Look for the confirmation or warning toast at the top center of the dialog. Messages disappear after five seconds. A successful save refreshes the dashboard and keeps the current pane open.
 5. Tap the **X** at the top right to close Settings. Closing does not save pending edits, and an unsaved theme preview returns to the saved theme.

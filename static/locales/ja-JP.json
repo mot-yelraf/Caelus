@@ -376,6 +376,7 @@
   "Saving settings…": "設定を保存中…",
   "Saving station connection…": "観測所の接続設定を保存中…",
   "Saving…": "保存中…",
+  "Schedule": "スケジュール",
   "Schedules use the station’s time zone and play through the Caelus host’s audio output.": "スケジュールは観測所のタイムゾーンに従います。音声は Caelus ホストから再生されます。",
   "Seasonal event unavailable": "分点・至点の情報を取得できません",
   "Select USB MODE or PC CONNECT MODE 4 on the console before enabling. Recheck this setting after a console power loss. Caelus does not change the console mode.": "有効にする前に受信機で USB MODE または PC CONNECT MODE 4 を選択してください。受信機の電源が途切れた後は設定を確認してください。Caelusは受信機のモードを変更しません。",

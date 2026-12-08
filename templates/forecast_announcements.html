@@ -27,9 +27,14 @@
         <details data-announcement-disclosure>
           <summary><span data-announcement-title></span><small data-announcement-schedule></small></summary>
           <div class="announcement-rule-body">
-            <div class="announcement-fields">
+            <div class="announcement-fields announcement-schedule-fields">
               <label class="field"><span>{{ t('Name') }}</span><input type="text" maxlength="80" required data-rule-name></label>
-              <label class="field"><span>{{ t('Time') }}</span><input type="time" required data-rule-time></label>
+              <label class="field"><span>{{ t('Schedule') }}</span><select data-rule-schedule>
+                <option value="time">{{ t('Time') }}</option>
+                <option value="sunrise">{{ t('Sunrise') }}</option>
+                <option value="sunset">{{ t('Sunset') }}</option>
+              </select></label>
+              <label class="field" data-rule-time-field><span>{{ t('Time') }}</span><input type="time" required data-rule-time></label>
             </div>
             <fieldset>
               <legend>{{ t('Days of the week') }}</legend>

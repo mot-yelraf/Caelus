@@ -376,6 +376,7 @@
   "Saving settings…": "正在保存设置…",
   "Saving station connection…": "正在保存气象站连接…",
   "Saving…": "正在保存…",
+  "Schedule": "播报时间",
   "Schedules use the station’s time zone and play through the Caelus host’s audio output.": "计划使用气象站的时区，播报通过 Caelus 主机的音频输出播放。",
   "Seasonal event unavailable": "节气信息不可用",
   "Select USB MODE or PC CONNECT MODE 4 on the console before enabling. Recheck this setting after a console power loss. Caelus does not change the console mode.": "启用连接前，请在接收主机上选择 USB MODE 或 PC CONNECT MODE 4。主机断电后请重新检查此设置。Caelus 不会更改主机模式。",

@@ -39,6 +39,7 @@ def audio_sample(frames=b"\x01\x00" * 100):
 @pytest.mark.parametrize("changes", [
     {"time": "24:00"}, {"weekdays": [True]}, {"weekdays": []}, {"hours": -1}, {"days": 7},
     {"today": False}, {"stations": {"ecowitt": ["unsupported"]}}, {"enabled": "true"}, {"current_time": 1},
+    {"schedule": "noon"}, {"schedule": []}, {"schedule": "time", "time": ""},
 ])
 def test_invalid_announcement_settings_are_rejected(changes):
     with pytest.raises(ValueError):
@@ -67,7 +68,11 @@ def test_forecast_owns_voice_and_rules_while_appearance_captures_language(monkey
         capabilities=lambda: (ChannelCapability("primary", ("temperature",)),),
     ))}
     routes.register_routes(app)
-    selections = [rule(stations={"ecowitt": ["temperature"]}, hours=3, days=2)]
+    selections = [
+        rule(stations={"ecowitt": ["temperature"]}, hours=3, days=2),
+        rule(id="b" * 32, schedule="sunrise", time=None),
+        rule(id="c" * 32, schedule="sunset", time=""),
+    ]
     with TestClient(app) as client:
         assert client.post("/settings", data={
             "csrf_token": "token", "settings_pane": "forecast", "announcement_voice": "female",
@@ -84,6 +89,9 @@ def test_forecast_owns_voice_and_rules_while_appearance_captures_language(monkey
         loaded = AppSettings.load()
         assert loaded.announcement_voice == "female"
         assert loaded.announcements == announcements.validate_announcements(selections)
+        assert [(entry["schedule"], entry["time"]) for entry in loaded.announcements] == [
+            ("time", "07:00"), ("sunrise", ""), ("sunset", ""),
+        ]
         assert loaded.language_mode == "system"
         assert announcements.announcement_locale(loaded) == DisplayLocale("fr-CA", "fr-CA")
 
@@ -156,6 +164,54 @@ def test_announcement_can_speak_only_station_local_time_and_location():
     )
     original = announcements.validate_announcements([rule()])[0]
     assert not original["current_time"] and not original["location"]
+
+
+@pytest.mark.parametrize(("schedule", "hour", "minute"), [("sunrise", 11, 34), ("sunset", 2, 21)])
+def test_solar_announcement_uses_station_local_date_and_weekday(monkeypatch, tmp_path, schedule, hour, minute):
+    # Both events are Monday in Denver, even though sunset falls on Tuesday in UTC.
+    event = datetime(2026, 6, 1 if schedule == "sunrise" else 2, hour, minute, tzinfo=timezone.utc)
+    zone = ZoneInfo("America/Denver")
+    entry = announcements.validate_announcements([rule(schedule=schedule, time=None, weekdays=[0])])[0]
+    settings = AppSettings(timezone=zone.key, latitude=39.74, longitude=-104.99,
+                           announcement_voice="female", announcements=[entry])
+    at = event.astimezone(zone)
+    assert not announcements._matches_schedule(entry, settings, at - timedelta(minutes=1))
+    assert not announcements._matches_schedule({**entry, "weekdays": [1]}, settings, at)
+
+    class FrozenTime(datetime):
+        @classmethod
+        def now(cls, tz):
+            return (event + timedelta(seconds=10)).astimezone(tz)
+
+    monkeypatch.setattr(announcements, "datetime", FrozenTime)
+    monkeypatch.setattr(announcements, "compose_announcement", lambda *_: [schedule])
+    monkeypatch.setattr(announcements, "render_speech", lambda parts, *_: (parts, "fake speech"))
+
+    async def exercise():
+        played = asyncio.Event()
+
+        async def record_clip(clip):
+            assert clip == [schedule]
+            played.set()
+
+        monkeypatch.setattr(announcements, "play_on_host", record_clip)
+        state = SimpleNamespace(settings=settings, stations={}, forecast_service=None)
+        scheduler = announcements.AnnouncementScheduler(state, tmp_path / "ledger.db")
+        scheduler.start()
+        try:
+            await asyncio.wait_for(played.wait(), 3)
+        finally:
+            await scheduler.stop()
+
+    asyncio.run(exercise())
+
+
+@pytest.mark.parametrize("schedule", ["sunrise", "sunset"])
+def test_solar_schedules_skip_days_without_the_event(schedule):
+    settings = AppSettings(timezone="Arctic/Longyearbyen", latitude=78.22, longitude=15.65)
+    local = datetime(2026, 6, 1, 7, tzinfo=ZoneInfo(settings.timezone))
+    entry = announcements.validate_announcements([rule(schedule=schedule)])[0]
+    assert not announcements._matches_schedule(entry, settings, local)
 
 
 @pytest.mark.parametrize(("occurrences", "expected_slots"), [

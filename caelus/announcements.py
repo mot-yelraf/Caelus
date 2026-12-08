@@ -12,6 +12,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from zoneinfo import ZoneInfo
 
+from astral import Observer
+from astral.sun import sunrise, sunset
 from babel.dates import format_date, format_time
 from babel.units import format_compound_unit, format_unit
 
@@ -27,6 +29,7 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 STATION_KEYS = {"ecowitt", "acurite_usb", "wmr100_usb", "davis_vue"}
 WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
+SOLAR_EVENTS = {"sunrise": sunrise, "sunset": sunset}
 METRICS = {spec.key: spec for spec in metric_display_options()}
 UNIT_NAMES = {
     "%": "concentr-percent", "°C": "temperature-celsius", "°F": "temperature-fahrenheit",
@@ -56,7 +59,11 @@ def validate_announcements(value: Any) -> list[dict]:
         ids.add(rule_id)
         if not isinstance(name, str) or not 1 <= len(name.strip()) <= 80:
             raise ValueError("Give each announcement a name of up to 80 characters.")
-        if not isinstance(at, str) or not re.fullmatch(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]", at):
+        schedule = row.get("schedule", "time")
+        if schedule not in ("time", "sunrise", "sunset"):
+            raise ValueError("Choose Time, Sunrise, or Sunset for each announcement.")
+        valid_time = isinstance(at, str) and re.fullmatch(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]", at)
+        if schedule == "time" and not valid_time:
             raise ValueError("Choose a valid time for each announcement.")
         weekdays = row.get("weekdays")
         if not isinstance(weekdays, list) or not weekdays or any(type(day) is not int or day not in range(7) for day in weekdays):
@@ -78,11 +85,29 @@ def validate_announcements(value: Any) -> list[dict]:
         if not (hours or days or stations or any(sections.values())):
             raise ValueError("Choose what each announcement will say.")
         validated.append({
-            "id": rule_id, "name": name.strip(), "time": at, "weekdays": sorted(set(weekdays)),
+            "id": rule_id, "name": name.strip(), "schedule": schedule,
+            "time": at if valid_time else "", "weekdays": sorted(set(weekdays)),
             "enabled": enabled, **sections, "hours": hours, "days": days,
             "stations": {station: list(dict.fromkeys(keys)) for station, keys in stations.items()},
         })
     return validated
+
+
+def _matches_schedule(rule: dict, settings: "AppSettings", local_minute: datetime) -> bool:
+    if local_minute.weekday() not in rule["weekdays"]:
+        return False
+    schedule = rule.get("schedule", "time")
+    if schedule == "time":
+        return rule["time"] == local_minute.strftime("%H:%M")
+
+    observer = Observer(settings.latitude, settings.longitude)
+    try:
+        event = SOLAR_EVENTS[schedule](observer, date=local_minute.date(), tzinfo=local_minute.tzinfo)
+    except ValueError:
+        # At high latitudes a given date can have no sunrise or no sunset.
+        return False
+    event_minute = event.astimezone(timezone.utc).replace(second=0, microsecond=0)
+    return event_minute == local_minute.astimezone(timezone.utc)
 
 
 def station_metric_options(stations: dict, *, with_status: bool = False) -> list[dict]:
@@ -336,9 +361,8 @@ class AnnouncementScheduler:
             settings = self.state.settings
             if settings.announcement_voice != "none":
                 local = minute.astimezone(ZoneInfo(settings.timezone))
-                wall_time = local.strftime("%H:%M")
                 for rule in settings.announcements:
-                    if rule["enabled"] and wall_time == rule["time"] and local.weekday() in rule["weekdays"]:
+                    if rule["enabled"] and _matches_schedule(rule, settings, local):
                         try:
                             self.queue.put_nowait(AnnouncementRequest((rule["id"],), minute, settings.timezone))
                         except asyncio.QueueFull:
@@ -370,7 +394,7 @@ class AnnouncementScheduler:
                 if settings.timezone != request.zone:
                     return
                 local_slot = request.slot.astimezone(ZoneInfo(request.zone))
-                if rule["time"] != local_slot.strftime("%H:%M") or local_slot.weekday() not in rule["weekdays"]:
+                if not _matches_schedule(rule, settings, local_slot):
                     return
                 if not await asyncio.to_thread(self._claim, rule_id, local_slot):
                     return

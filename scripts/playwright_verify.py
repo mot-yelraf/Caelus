@@ -254,7 +254,11 @@ def verify_dashboard(page: Page, base_url: str) -> None:
     assert settings.evaluate("dialog => dialog.open")
     expect(settings.locator(".modal-header .eyebrow")).to_contain_text("Caelus v0.")
     assert "v0." not in page.locator(".site-header").inner_text()
-    expect(page.locator('[data-settings-pane]').first).to_have_text("Location")
+    expect(settings.get_by_role("tab")).to_have_text(["Appearance", "Data", "Forecast", "Location", "Station"])
+    expect(settings.get_by_role("tab", selected=True)).to_have_text("Appearance")
+    expect(settings.get_by_role("tab", selected=True)).to_be_focused()
+    expect(settings.get_by_role("tabpanel", name="Appearance")).to_be_visible()
+    settings.get_by_role("tab", name="Location").click()
     expect(page.locator('[data-pane="location"]')).to_be_visible()
     control_styles = settings.locator(
         ".field input:not([type=hidden]), .field select, .input-unit, .provider-option, .theme-option"
@@ -404,9 +408,24 @@ def verify_dashboard(page: Page, base_url: str) -> None:
     announcement = forecast_pane.locator("[data-announcement]")
     announcement_header.click()
     page.locator('[data-save-pane="forecast"]').click()
-    expect(announcement.get_by_label("Name", exact=True)).to_be_focused()
-    announcement.get_by_label("Name", exact=True).fill("Morning weather")
-    announcement.get_by_label("Time", exact=True).fill("08:15")
+    name_input = announcement.get_by_label("Name", exact=True)
+    schedule_select = announcement.get_by_role("combobox", name="Schedule", exact=True)
+    time_input = announcement.get_by_label("Time", exact=True)
+    expect(name_input).to_be_focused()
+    name_input.fill("Morning weather")
+    expect(schedule_select).to_have_value("time")
+    time_input.fill("08:15")
+    name_box, schedule_box, time_box = [field.bounding_box() for field in (name_input, schedule_select, time_input)]
+    assert name_box["x"] < schedule_box["x"] < time_box["x"]
+    assert name_box["y"] == schedule_box["y"] == time_box["y"]
+    assert name_box["height"] == schedule_box["height"] == time_box["height"]
+    for value, label in (("sunset", "Sunset"), ("sunrise", "Sunrise")):
+        schedule_select.select_option(value)
+        expect(time_input).to_be_hidden()
+        expect(time_input).to_be_disabled()
+        expect(announcement.locator("[data-announcement-schedule]")).to_have_text(label)
+    schedule_select.select_option("time")
+    expect(time_input).to_have_value("08:15")
     disclosure = announcement.locator("[data-announcement-disclosure]")
     title = disclosure.locator(":scope > summary")
     title.click()
@@ -436,7 +455,9 @@ def verify_dashboard(page: Page, base_url: str) -> None:
     expect(acurite_group).to_be_hidden(timeout=8000)
     page.set_viewport_size({"width": 320, "height": 900})
     assert forecast_pane.evaluate("node => node.scrollWidth <= node.clientWidth")
+    assert name_input.bounding_box()["y"] < schedule_select.bounding_box()["y"] < time_input.bounding_box()["y"]
     page.set_viewport_size({"width": 1440, "height": 1200})
+    schedule_select.select_option("sunrise")
     page.locator('[data-save-pane="forecast"]').click()
     expect(page.locator(".provider-label")).to_have_text("open_meteo")
     expect(page.locator('[data-pane="forecast"]')).to_be_visible()
@@ -444,7 +465,10 @@ def verify_dashboard(page: Page, base_url: str) -> None:
     expect(forecast_pane.locator('[data-forecast-section][open]')).to_have_count(1)
     expect(voice_section.locator('select[name="announcement_voice"]')).to_have_value("female")
     announcement.get_by_text("Morning weather", exact=True).click()
-    expect(announcement.get_by_label("Time", exact=True)).to_have_value("08:15")
+    expect(schedule_select).to_have_value("sunrise")
+    expect(time_input).to_be_hidden()
+    schedule_select.select_option("time")
+    expect(time_input).to_have_value("08:15")
     expect(announcement.get_by_label("Current time", exact=True)).to_be_checked()
     expect(announcement.get_by_label("Location", exact=True)).to_be_checked()
     expect(announcement.get_by_label("Enabled", exact=True)).to_be_checked()
@@ -473,6 +497,7 @@ def verify_dashboard(page: Page, base_url: str) -> None:
         expect(station_title.get_by_role("status")).to_have_count(0)
         page.unroute(playback_path)
     page.locator("[data-open-settings]").click()
+    expect(settings.get_by_role("tab", selected=True)).to_have_text("Appearance")
     page.locator('[data-settings-pane="forecast"]').click()
     announcement.get_by_role("button", name="Remove announcement").click()
     voice_header.click()
@@ -538,7 +563,7 @@ def verify_metric_finishes(page: Page, base_url: str) -> None:
     page.locator('[data-settings-pane="appearance"]').click()
     sections = page.locator('[data-pane="appearance"] .appearance-section')
     headings = sections.locator('summary strong').all_text_contents()
-    assert headings == ["Language & Region", "Metrics", "Display Style", "Theme", "Metric Tile Style", "Map"]
+    assert headings == ["Display Style", "Language & Region", "Map", "Metric Tile Style", "Metrics", "Theme"]
     sections.filter(has_text="Metric Tile Style").locator('summary').click()
     finish = page.locator('[name="metric_tile_style"]')
     finish.select_option("chrome")
@@ -563,7 +588,7 @@ def verify_metric_finishes(page: Page, base_url: str) -> None:
     expect(page.locator('body')).to_have_attribute('data-metric-tile-style', 'brass_mahogany')
 
     page.locator('[data-settings-pane="appearance"]').click()
-    map_section = sections.last
+    map_section = sections.filter(has=page.get_by_text("Map", exact=True))
     map_field = map_section.get_by_label('Windy embed URL')
     expect(map_field).to_be_hidden()
     map_section.locator('summary').press('Enter')

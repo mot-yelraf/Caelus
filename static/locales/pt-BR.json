@@ -376,6 +376,7 @@
   "Saving settings…": "Salvando configurações…",
   "Saving station connection…": "Salvando a conexão da estação…",
   "Saving…": "Salvando…",
+  "Schedule": "Agendamento",
   "Schedules use the station’s time zone and play through the Caelus host’s audio output.": "Os horários seguem o fuso da estação. Os anúncios são reproduzidos pela saída de áudio do dispositivo que executa o Caelus.",
   "Seasonal event unavailable": "Mudança de estação indisponível",
   "Select USB MODE or PC CONNECT MODE 4 on the console before enabling. Recheck this setting after a console power loss. Caelus does not change the console mode.": "Selecione USB MODE ou PC CONNECT MODE 4 no console antes de ativar a conexão. Verifique a configuração após uma queda de energia. O Caelus não altera o modo do console.",

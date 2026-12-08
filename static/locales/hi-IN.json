@@ -376,6 +376,7 @@
   "Saving settings…": "सेटिंग्स सहेजी जा रही हैं…",
   "Saving station connection…": "स्टेशन कनेक्शन सहेजा जा रहा है…",
   "Saving…": "सहेजा जा रहा है…",
+  "Schedule": "अनुसूची",
   "Schedules use the station’s time zone and play through the Caelus host’s audio output.": "समय-सारणी स्टेशन के समय क्षेत्र का उपयोग करती है। घोषणाएँ Caelus चलाने वाले उपकरण के ऑडियो आउटपुट से बजती हैं।",
   "Seasonal event unavailable": "ऋतु परिवर्तन की जानकारी उपलब्ध नहीं",
   "Select USB MODE or PC CONNECT MODE 4 on the console before enabling. Recheck this setting after a console power loss. Caelus does not change the console mode.": "कनेक्शन चालू करने से पहले कंसोल पर USB MODE या PC CONNECT MODE 4 चुनें। कंसोल की बिजली जाने के बाद यह सेटिंग दोबारा जाँचें। Caelus कंसोल का मोड नहीं बदलता।",

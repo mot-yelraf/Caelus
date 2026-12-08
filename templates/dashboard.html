@@ -245,7 +245,16 @@
         <header class="modal-header"><div><p class="eyebrow">Caelus {{ version | default(t('restart needed'), true) }}</p><h2 id="settingsTitle">{{ t('Settings') }}</h2></div><button class="icon-button" type="button" data-close-settings aria-label="{{ t('Close Settings') }}">×</button></header>
         <p class="settings-status" data-settings-status role="status"></p>
         <div class="modal-layout">
-          <div class="settings-sidebar"><nav class="settings-menu" aria-label="{{ t('Settings sections') }}" role="tablist" aria-orientation="vertical"><button type="button" class="settings-tab is-active" data-settings-pane="location">{{ t('Location') }}</button><button type="button" class="settings-tab" data-settings-pane="station">{{ t('Station') }}</button><button type="button" class="settings-tab" data-settings-pane="forecast">{{ t('Forecast') }}</button><button type="button" class="settings-tab" data-settings-pane="appearance">{{ t('Appearance') }}</button><button type="button" class="settings-tab" data-settings-pane="data">{{ t('Data') }}</button></nav><img class="studio-mark" src="/static/peace-hill-studios-512.png" alt="Peace Hill Studios" width="512" height="512" /></div>
+          <div class="settings-sidebar">
+            <nav class="settings-menu" aria-label="{{ t('Settings sections') }}" role="tablist" aria-orientation="vertical">
+              <button type="button" class="settings-tab is-active" data-settings-pane="appearance">{{ t('Appearance') }}</button>
+              <button type="button" class="settings-tab" data-settings-pane="data">{{ t('Data') }}</button>
+              <button type="button" class="settings-tab" data-settings-pane="forecast">{{ t('Forecast') }}</button>
+              <button type="button" class="settings-tab" data-settings-pane="location">{{ t('Location') }}</button>
+              <button type="button" class="settings-tab" data-settings-pane="station">{{ t('Station') }}</button>
+            </nav>
+            <img class="studio-mark" src="/static/peace-hill-studios-512.png" alt="Peace Hill Studios" width="512" height="512" />
+          </div>
           <div class="settings-content">
             <section class="settings-pane" data-pane="station" hidden>
               <div class="pane-heading"><div><h3>{{ t('Weather stations') }}</h3><p>{{ t('Connect one or more stations. Each keeps its own readings and history.') }}</p></div></div>
@@ -312,7 +321,7 @@
                 </div>
               </details>
             </section>
-            <section class="settings-pane is-active" data-pane="location">
+            <section class="settings-pane" data-pane="location" hidden>
               <div class="pane-heading"><div><h3>{{ t('Place & coordinates') }}</h3></div></div>
               <div class="field-grid location-fields">
                 <label class="field location-primary"><span>{{ t('Location name') }}</span><input id="locationName" type="text" name="location_name" value="{{ settings.location_name }}" placeholder="{{ t('Garden Ridge') }}" /></label>
@@ -336,10 +345,18 @@
               </div>
               <div class="pane-actions"><button type="button" data-save-pane="forecast">{{ t('Save Forecast') }}</button></div>
             </section>
-            <section class="settings-pane appearance-pane" data-pane="appearance" hidden>
+            <section class="settings-pane appearance-pane is-active" data-pane="appearance">
               <div class="appearance-pane-scroll">
                 <div class="pane-heading"><div><h3>{{ t('Choose your world') }}</h3></div></div>
                 <div class="appearance-sections">
+                  <details class="appearance-section">
+                    <summary><span><strong>{{ t('Display Style') }}</strong><small>{{ t('Choose the initial view for each metric card.') }}</small></span></summary>
+                    <div class="appearance-section-content">
+                      <input type="hidden" name="metric_display_styles" data-metric-styles-value value="" />
+                      <div class="metric-style-bulk"><label class="field"><span>{{ t('All metrics') }}</span><select data-all-metric-styles><option value="">{{ t('Mixed') }}</option><option value="graph24hr">{{ t('24Hr Graph') }}</option><option value="graph6hr">{{ t('6Hr Graph') }}</option><option value="gauge">{{ t('Gauge') }}</option></select></label></div>
+                      <div class="metric-style-grid">{% for metric in metric_display_options %}{% set default_style = 'gauge' if metric.key == 'rain_total' else 'graph24hr' %}<label class="field metric-style-field"><span>{{ t(metric.label) }}</span><select data-metric-style-key="{{ metric.key }}"><option value="graph24hr" {% if settings.metric_display_styles.get(metric.key, default_style) == 'graph24hr' %}selected{% endif %}>{{ t('24Hr Graph') }}</option><option value="graph6hr" {% if settings.metric_display_styles.get(metric.key) == 'graph6hr' %}selected{% endif %}>{{ t('6Hr Graph') }}</option><option value="gauge" {% if settings.metric_display_styles.get(metric.key, default_style) == 'gauge' %}selected{% endif %}>{{ t('Gauge') }}</option></select></label>{% endfor %}</div>
+                    </div>
+                  </details>
                   <details class="appearance-section">
                     <summary><span><strong>{{ t('Language & Region') }}</strong><small>{{ t('Use US English or follow this device’s language and region.') }}</small></span></summary>
                     <div class="appearance-section-content">
@@ -352,23 +369,9 @@
                     </div>
                   </details>
                   <details class="appearance-section">
-                    <summary><span><strong>{{ t('Metrics') }}</strong><small>{{ t('Set one consistent measurement system.') }}</small></span></summary>
-                    <div class="appearance-section-content"><div class="field-grid appearance-units"><label class="field"><span>{{ t('Display units') }}</span><select name="unit_system"><option value="imperial" {% if settings.unit_system == 'imperial' %}selected{% endif %}>{{ t('Imperial · °F, mph, inHg, inches') }}</option><option value="metric" {% if settings.unit_system == 'metric' %}selected{% endif %}>{{ t('Metric · °C, km/h, hPa, millimetres') }}</option></select></label></div></div>
-                  </details>
-                  <details class="appearance-section">
-                    <summary><span><strong>{{ t('Display Style') }}</strong><small>{{ t('Choose the initial view for each metric card.') }}</small></span></summary>
+                    <summary><strong>{{ t('Map') }}</strong></summary>
                     <div class="appearance-section-content">
-                      <input type="hidden" name="metric_display_styles" data-metric-styles-value value="" />
-                      <div class="metric-style-bulk"><label class="field"><span>{{ t('All metrics') }}</span><select data-all-metric-styles><option value="">{{ t('Mixed') }}</option><option value="graph24hr">{{ t('24Hr Graph') }}</option><option value="graph6hr">{{ t('6Hr Graph') }}</option><option value="gauge">{{ t('Gauge') }}</option></select></label></div>
-                      <div class="metric-style-grid">{% for metric in metric_display_options %}{% set default_style = 'gauge' if metric.key == 'rain_total' else 'graph24hr' %}<label class="field metric-style-field"><span>{{ t(metric.label) }}</span><select data-metric-style-key="{{ metric.key }}"><option value="graph24hr" {% if settings.metric_display_styles.get(metric.key, default_style) == 'graph24hr' %}selected{% endif %}>{{ t('24Hr Graph') }}</option><option value="graph6hr" {% if settings.metric_display_styles.get(metric.key) == 'graph6hr' %}selected{% endif %}>{{ t('6Hr Graph') }}</option><option value="gauge" {% if settings.metric_display_styles.get(metric.key, default_style) == 'gauge' %}selected{% endif %}>{{ t('Gauge') }}</option></select></label>{% endfor %}</div>
-                    </div>
-                  </details>
-                  <details class="appearance-section">
-                    <summary><span><strong>{{ t('Theme') }}</strong><small>{{ t('Choose the dashboard scenery.') }}</small></span></summary>
-                    <div class="appearance-section-content">
-                      <div class="theme-picker" data-theme-picker>{% for value, label, icon, description in [('garden','Mountain Garden','🌿','Greenhouse glass, forest ridges and rain.'),('island','Sunny Beach','🏝️','Turquoise water, white sand and bright sun.'),('river','Forest River','🏞️','Cool water winding through deep woodland.'),('desert','Desert Bloom','🌵','Sunlit mesas, blue skies and desert blooms.')] %}<label class="theme-option theme-swatch-{{ value }}"><input type="radio" name="theme" value="{{ value }}" {% if settings.theme == value %}checked{% endif %}/><span class="theme-preview"><b>{{ icon }}</b></span><span><strong>{{ t(label) }}</strong><small>{{ t(description) }}</small></span></label>{% endfor %}</div>
-                      <div class="custom-theme-list" data-custom-theme-list>{% for theme in custom_themes %}<section class="custom-theme-collection" data-custom-theme-id="{{ theme.id }}"><header><strong>{{ theme.name }}</strong><button type="button" class="custom-theme-delete" data-delete-custom-theme="{{ theme.id }}">{{ t('Delete') }}</button></header><div class="theme-picker">{% for image in theme.images %}<label class="theme-option custom-theme-option"><input type="radio" name="theme" value="{{ image.selection }}" data-theme-style="{{ custom_theme_styles[image.selection] }}" {% if settings.theme == image.selection %}checked{% endif %}/><span class="theme-preview" style="background-image:url('{{ image.thumbnail_url }}')"><b>{{ t('Custom') }}</b></span><span><strong>{{ image.name }}</strong><small>{{ t(image.palette_name) }}</small></span></label>{% endfor %}</div></section>{% endfor %}</div>
-                      <div class="custom-theme-toolbar"><button type="button" class="button-secondary" data-open-custom-theme>{{ t('Custom Theme') }}</button></div>
+                      <label class="field"><span>{{ t('Windy embed URL') }}</span><input type="url" name="windy_iframe_url" value="{{ settings.windy_iframe_url }}" required /></label>
                     </div>
                   </details>
                   <details class="appearance-section">
@@ -376,9 +379,15 @@
                     <div class="appearance-section-content"><label class="field"><span>{{ t('Tile finish') }}</span><select name="metric_tile_style">{% for value, label in [('theme','Theme'),('chrome','Chrome'),('brass','Brass'),('brass_mahogany','Brass + Mahogany')] %}<option value="{{ value }}" {% if settings.metric_tile_style == value %}selected{% endif %}>{{ t(label) }}</option>{% endfor %}</select></label></div>
                   </details>
                   <details class="appearance-section">
-                    <summary><strong>{{ t('Map') }}</strong></summary>
+                    <summary><span><strong>{{ t('Metrics') }}</strong><small>{{ t('Set one consistent measurement system.') }}</small></span></summary>
+                    <div class="appearance-section-content"><div class="field-grid appearance-units"><label class="field"><span>{{ t('Display units') }}</span><select name="unit_system"><option value="imperial" {% if settings.unit_system == 'imperial' %}selected{% endif %}>{{ t('Imperial · °F, mph, inHg, inches') }}</option><option value="metric" {% if settings.unit_system == 'metric' %}selected{% endif %}>{{ t('Metric · °C, km/h, hPa, millimetres') }}</option></select></label></div></div>
+                  </details>
+                  <details class="appearance-section">
+                    <summary><span><strong>{{ t('Theme') }}</strong><small>{{ t('Choose the dashboard scenery.') }}</small></span></summary>
                     <div class="appearance-section-content">
-                      <label class="field"><span>{{ t('Windy embed URL') }}</span><input type="url" name="windy_iframe_url" value="{{ settings.windy_iframe_url }}" required /></label>
+                      <div class="theme-picker" data-theme-picker>{% for value, label, icon, description in [('garden','Mountain Garden','🌿','Greenhouse glass, forest ridges and rain.'),('island','Sunny Beach','🏝️','Turquoise water, white sand and bright sun.'),('river','Forest River','🏞️','Cool water winding through deep woodland.'),('desert','Desert Bloom','🌵','Sunlit mesas, blue skies and desert blooms.')] %}<label class="theme-option theme-swatch-{{ value }}"><input type="radio" name="theme" value="{{ value }}" {% if settings.theme == value %}checked{% endif %}/><span class="theme-preview"><b>{{ icon }}</b></span><span><strong>{{ t(label) }}</strong><small>{{ t(description) }}</small></span></label>{% endfor %}</div>
+                      <div class="custom-theme-list" data-custom-theme-list>{% for theme in custom_themes %}<section class="custom-theme-collection" data-custom-theme-id="{{ theme.id }}"><header><strong>{{ theme.name }}</strong><button type="button" class="custom-theme-delete" data-delete-custom-theme="{{ theme.id }}">{{ t('Delete') }}</button></header><div class="theme-picker">{% for image in theme.images %}<label class="theme-option custom-theme-option"><input type="radio" name="theme" value="{{ image.selection }}" data-theme-style="{{ custom_theme_styles[image.selection] }}" {% if settings.theme == image.selection %}checked{% endif %}/><span class="theme-preview" style="background-image:url('{{ image.thumbnail_url }}')"><b>{{ t('Custom') }}</b></span><span><strong>{{ image.name }}</strong><small>{{ t(image.palette_name) }}</small></span></label>{% endfor %}</div></section>{% endfor %}</div>
+                      <div class="custom-theme-toolbar"><button type="button" class="button-secondary" data-open-custom-theme>{{ t('Custom Theme') }}</button></div>
                     </div>
                   </details>
                 </div>

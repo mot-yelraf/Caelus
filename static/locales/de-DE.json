@@ -376,6 +376,7 @@
   "Saving settings…": "Einstellungen werden gespeichert…",
   "Saving station connection…": "Stationsverbindung wird gespeichert…",
   "Saving…": "Wird gespeichert…",
+  "Schedule": "Zeitplan",
   "Schedules use the station’s time zone and play through the Caelus host’s audio output.": "Die Zeitpläne verwenden die Zeitzone der Station. Die Wiedergabe erfolgt über die Audioausgabe des Caelus-Hosts.",
   "Seasonal event unavailable": "Jahreszeitenwechsel nicht verfügbar",
   "Select USB MODE or PC CONNECT MODE 4 on the console before enabling. Recheck this setting after a console power loss. Caelus does not change the console mode.": "Wählen Sie vor der Aktivierung an der Konsole „USB MODE“ oder „PC CONNECT MODE 4“. Prüfen Sie diese Einstellung nach einem Stromausfall der Konsole erneut. Caelus ändert den Konsolenmodus nicht.",
