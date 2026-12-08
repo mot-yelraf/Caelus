@@ -495,7 +495,9 @@ def register_routes(app: FastAPI) -> None:
             save_settings_changes, settings, changes, getattr(app.state, "station_lock", None)
         )
         scheduler = getattr(app.state, "announcement_scheduler", None)
-        if scheduler is not None and changes.keys() & {"announcements", "announcement_voice", "timezone"}:
+        if scheduler is not None and changes.keys() & {
+            "announcements", "announcement_voice", "timezone", "latitude", "longitude",
+        }:
             scheduler.refresh_schedule()
         archive_worker = getattr(app.state, "archive_worker", None)
         if archive_worker is not None and changes.keys() & {"auto_archive", "retention_days", "archive_timezone"}:

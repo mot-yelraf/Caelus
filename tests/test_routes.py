@@ -851,9 +851,11 @@ def test_metric_display_style_settings_contract() -> None:
     assert response.text.count('class="appearance-section"') == 6
     assert "<strong>Theme</strong>" in response.text
     assert "<strong>Metrics</strong>" in response.text
-    headings = ["Metrics", "Display Style", "Theme", "Metric Tile Style", "Map"]
-    positions = [response.text.index(f"<strong>{heading}</strong>") for heading in headings]
-    assert positions == sorted(positions)
+    headings = re.findall(
+        r'<details class="appearance-section">\s*<summary>(?:<span>)?<strong>([^<]+)</strong>',
+        response.text,
+    )
+    assert headings == ["Display Style", "Language &amp; Region", "Map", "Metric Tile Style", "Metrics", "Theme"]
     for label in ("Theme", "Chrome", "Brass", "Brass + Mahogany"):
         assert f">{label}</option>" in response.text
     assert "<strong>Display Style</strong>" in response.text

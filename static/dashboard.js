@@ -187,7 +187,7 @@ function displayClock(value, fallback) {
     originalTheme = themeInputs().find((input) => input.checked)?.value || "garden";
     dialog.showModal();
     body.classList.add("modal-open");
-    activatePane("location", true);
+    activatePane(tabs[0].dataset.settingsPane, true);
   }
 
   function closeSettings(restoreTheme) {
@@ -649,11 +649,19 @@ function displayClock(value, fallback) {
         group.parentElement.querySelector("[data-selected-metrics]").textContent = keys.length ? `(${displayNumber(keys.length)})` : "";
       });
       const name = row.querySelector("[data-rule-name]").value;
-      const time = row.querySelector("[data-rule-time]").value;
+      const scheduleSelect = row.querySelector("[data-rule-schedule]");
+      const schedule = scheduleSelect.value;
+      const timeInput = row.querySelector("[data-rule-time]");
+      const usesTime = schedule === "time";
+      const time = timeInput.value;
+      row.querySelector("[data-rule-time-field]").hidden = !usesTime;
+      timeInput.disabled = !usesTime;
       row.querySelector("[data-announcement-title]").textContent = name.trim() || t("New announcement");
-      row.querySelector("[data-announcement-schedule]").textContent = time ? displayClock(time, time) : "";
+      row.querySelector("[data-announcement-schedule]").textContent = usesTime
+        ? (time ? displayClock(time, time) : "")
+        : scheduleSelect.selectedOptions[0].textContent;
       return {
-        id: row.dataset.announcement, name, time, weekdays, stations, ...switches,
+        id: row.dataset.announcement, name, schedule, time, weekdays, stations, ...switches,
         hours: Number(row.querySelector("[data-rule-hours]").value),
         days: Number(row.querySelector("[data-rule-days]").value),
       };
@@ -666,7 +674,8 @@ function displayClock(value, fallback) {
     const row = announcementTemplate.content.firstElementChild.cloneNode(true);
     row.dataset.announcement = rule.id;
     row.querySelector("[data-rule-name]").value = rule.name;
-    row.querySelector("[data-rule-time]").value = rule.time;
+    row.querySelector("[data-rule-schedule]").value = rule.schedule ?? "time";
+    row.querySelector("[data-rule-time]").value = rule.time ?? "";
     row.querySelector("[data-rule-hours]").value = rule.hours;
     row.querySelector("[data-rule-days]").value = rule.days;
     row.querySelectorAll("[data-rule-switch]").forEach((control) => {

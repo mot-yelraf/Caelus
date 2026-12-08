@@ -376,6 +376,7 @@
   "Saving settings…": "Збереження налаштувань…",
   "Saving station connection…": "Збереження з’єднання станції…",
   "Saving…": "Збереження…",
+  "Schedule": "Розклад",
   "Schedules use the station’s time zone and play through the Caelus host’s audio output.": "Розклад використовує часовий пояс станції. Оголошення відтворюються через аудіовихід пристрою з Caelus.",
   "Seasonal event unavailable": "Дані про зміну пори року недоступні",
   "Select USB MODE or PC CONNECT MODE 4 on the console before enabling. Recheck this setting after a console power loss. Caelus does not change the console mode.": "Перед увімкненням з’єднання виберіть на консолі USB MODE або PC CONNECT MODE 4. Після втрати живлення консолі перевірте цей параметр. Caelus не змінює режим консолі.",

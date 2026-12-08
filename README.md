@@ -316,7 +316,7 @@ Scheduled playback on Linux and Raspberry Pi also needs `paplay` or `aplay`
 and an audio output the Caelus process can access.
 
 Expand **Announcements** in the same Forecast pane to add named schedules and
-enable them individually. Choose the station-local time and days of the week,
+enable them individually. Choose **Time**, **Sunrise**, or **Sunset** and the days of the week,
 then use **What to announce** to select the current station-local time, the
 configured location, today’s forecast, up to 24 hours of forecast periods, up
 to six daily forecasts starting tomorrow, or the lunar phase. **Sunlight today**
@@ -332,7 +332,9 @@ even with the dashboard closed. Each announcement plays once at its scheduled
 local date and time. You can move it to a later time and hear it again that day.
 Saving an announcement for the current minute can play it immediately.
 If Caelus is stopped, or the local time is skipped when clocks move forward,
-Caelus skips that occurrence. Use **None** to pause all announcements.
+Caelus skips that occurrence. Sunrise and sunset follow the saved station location
+and time zone. Caelus skips dates when the selected solar event does not occur.
+Use **None** to pause all announcements.
 
 Select the megaphone beside **Personal weather station** to play all enabled
 announcements on the host in their saved order. The button is available when at

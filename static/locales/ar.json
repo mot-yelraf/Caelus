@@ -376,6 +376,7 @@
   "Saving settings…": "جارٍ حفظ الإعدادات…",
   "Saving station connection…": "جارٍ حفظ اتصال المحطة…",
   "Saving…": "جارٍ الحفظ…",
+  "Schedule": "الجدولة",
   "Schedules use the station’s time zone and play through the Caelus host’s audio output.": "تتبع المواعيد المنطقة الزمنية للمحطة وتُشغَّل الإعلانات عبر مخرج الصوت في الجهاز المضيف لـ Caelus.",
   "Seasonal event unavailable": "موعد الانتقال الموسمي غير متاح",
   "Select USB MODE or PC CONNECT MODE 4 on the console before enabling. Recheck this setting after a console power loss. Caelus does not change the console mode.": "اختر USB MODE أو PC CONNECT MODE 4 على الوحدة قبل تفعيل الاتصال. تحقق من هذا الإعداد مرة أخرى بعد انقطاع الطاقة عن الوحدة. لا يغيّر Caelus وضع الوحدة.",
