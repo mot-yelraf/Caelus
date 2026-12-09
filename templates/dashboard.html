@@ -23,7 +23,29 @@
 
     <header class="site-header">
       <button class="graph-trigger" type="button" data-open-graph aria-label="{{ t('Open graph') }}" title="{{ t('Graph') }}"><img src="/static/icons/dashboard-graph.svg" alt="" width="22" height="22" /></button>
-      <a class="brand" href="/" data-refresh-dashboard aria-label="{{ t('Caelus — refresh dashboard') }}" title="{{ t('Refresh dashboard') }}"><img class="brand-mark" src="/static/icons/caelus-weather-compass-titled.png" alt="" width="512" height="512" /><span><strong>Caelus</strong><small>{{ t('living weather') }}</small></span></a>
+      <div class="brand">
+        <a href="/" data-refresh-dashboard aria-label="{{ t('Caelus — refresh dashboard') }}" title="{{ t('Refresh dashboard') }}"><img class="brand-mark" src="/static/icons/caelus-weather-compass-titled.png" alt="" width="512" height="512" /></a>
+        <div class="brand-title" data-brand-title>
+          <strong tabindex="0" aria-describedby="brandHint">Caelus</strong>
+          <small>{{ t('living weather') }}</small>
+          <div class="brand-hint" id="brandHint" lang="en" dir="ltr">
+            <p>
+              <b>Caelus</b> (English: <a href="https://en.wikipedia.org/wiki/Help:IPA/English" target="_blank" rel="noopener">/ˈsiːləs/</a>
+              <a href="https://en.wikipedia.org/wiki/Help:Pronunciation_respelling_key" target="_blank" rel="noopener"><i>SEE-ləs</i></a>,
+              Classical Latin: <a href="https://en.wikipedia.org/wiki/Help:IPA/Latin" target="_blank" rel="noopener">['kae̯.ɫʊs]</a>
+              or <a href="https://en.wikipedia.org/wiki/Help:IPA/Latin" target="_blank" rel="noopener">[ˈkoe̯.ɫʊs]</a>) was a primordial
+              <a href="https://en.wikipedia.org/wiki/List_of_Roman_deities" target="_blank" rel="noopener">god</a> of the
+              <a href="https://en.wikipedia.org/wiki/Sky" target="_blank" rel="noopener">sky</a> in
+              <a href="https://en.wikipedia.org/wiki/Roman_mythology" target="_blank" rel="noopener">Roman mythology</a> and
+              <a href="https://en.wikipedia.org/wiki/Religion_in_ancient_Rome" target="_blank" rel="noopener">theology</a>,
+              <a href="https://en.wikipedia.org/wiki/Roman_art" target="_blank" rel="noopener">iconography</a>, and
+              <a href="https://en.wikipedia.org/wiki/Latin_literature" target="_blank" rel="noopener">literature</a> (compare
+              <a href="https://en.wikipedia.org/wiki/Latin_language" target="_blank" rel="noopener">Latin</a>: <i>caelum</i> 'sky', 'heaven').
+              <a href="https://en.wikipedia.org/wiki/Caelus" target="_blank" rel="noopener">Wikipedia</a>
+            </p>
+          </div>
+        </div>
+      </div>
       <button class="settings-trigger" type="button" data-open-settings aria-label="{{ t('Open settings') }}" title="{{ t('Settings') }}"><span aria-hidden="true">⚙</span></button>
     </header>
 
