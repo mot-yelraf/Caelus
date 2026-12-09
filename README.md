@@ -373,7 +373,7 @@ tooltip gives the exact coverage and sample count (leap days use only leap years
 Historical retrieval sends the saved coordinates and timezone to Open-Meteo,
 regardless of the selected forecast provider. It runs in the background and
 stores a compact 366-day summary at
-`/Users/twfarley/Projects/Caelus/data/weather_climate.json` for this checkout.
+`/Users/twfarley/Projects/Caelus_Weather/data/weather_climate.json` for this checkout.
 The service checks hourly, refreshes as new archive dates become available
 (allowing ERA5’s five-day publication delay), and retries failures after five
 minutes. Same-location cached statistics remain visible during outages; changing
@@ -457,8 +457,8 @@ With Python 3.11 or newer installed, run `install.sh` from the downloaded source
 directory. For example:
 
 ```bash
-chmod +x /Users/alice/Downloads/Caelus/install.sh
-/Users/alice/Downloads/Caelus/install.sh
+chmod +x /Users/alice/Downloads/Caelus_Weather/install.sh
+/Users/alice/Downloads/Caelus_Weather/install.sh
 ```
 
 The installer creates `/Users/alice/Applications/Caelus.app`, following the
@@ -493,8 +493,8 @@ sudo apt install python3 python3-venv python3-gi gir1.2-gtk-3.0 gir1.2-webkit2-4
 Then install and run Caelus. For a Raspberry Pi user named `pi`:
 
 ```bash
-chmod +x /home/pi/Caelus-source/install.sh
-/home/pi/Caelus-source/install.sh
+chmod +x /home/pi/Caelus_Weather/install.sh
+/home/pi/Caelus_Weather/install.sh
 /home/pi/Caelus/run_caelus_gui.sh
 ```
 
@@ -517,7 +517,7 @@ Install Python 3.11 or newer from python.org with the Python launcher enabled.
 Open PowerShell and run the native installer:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File C:\Users\Alice\Downloads\Caelus\install.ps1
+powershell -ExecutionPolicy Bypass -File C:\Users\Alice\Downloads\Caelus_Weather\install.ps1
 C:\Users\Alice\Caelus\run_caelus_gui.cmd
 ```
 
@@ -597,7 +597,8 @@ C:\Users\Alice\Caelus\run_caelus.cmd
 
 ## Source development
 
-To run directly from a source checkout instead of installing:
+To run directly from a source checkout, open a terminal in your local clone of
+[Caelus_Weather](https://github.com/mot-yelraf/Caelus_Weather) and run:
 
 ```bash
 python3 -m pip install -r requirements.txt
