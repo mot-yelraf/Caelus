@@ -45,6 +45,21 @@ function displayClock(value, fallback) {
     event.preventDefault();
     window.location.reload();
   });
+
+  const brandTitle = document.querySelector("[data-brand-title]");
+  if (brandTitle) {
+    const title = brandTitle.querySelector("strong");
+    const hint = document.getElementById("brandHint");
+    const resetHint = () => brandTitle.removeAttribute("data-hint-dismissed");
+    brandTitle.addEventListener("pointerenter", resetHint);
+    title.addEventListener("focus", resetHint);
+    document.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape" || getComputedStyle(hint).visibility !== "visible") return;
+      if (hint.contains(document.activeElement)) title.focus();
+      brandTitle.setAttribute("data-hint-dismissed", "");
+    });
+  }
+
   const themeInputs = () => Array.from(form.querySelectorAll('input[name="theme"]'));
   const tabs = Array.from(dialog.querySelectorAll("[data-settings-pane]"));
   const panes = Array.from(dialog.querySelectorAll("[data-pane]"));

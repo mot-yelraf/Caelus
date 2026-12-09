@@ -116,8 +116,8 @@ a { color: inherit; }
   gap: 1rem;
   border-bottom: 1px solid rgba(232, 255, 246, 0.17);
 }
-.brand { grid-column: 2; position: relative; display: flex; align-items: center; gap: 0.75rem; text-decoration: none; letter-spacing: -0.02em; }
-.brand > span { text-align: center; }
+.brand { grid-column: 2; position: relative; display: flex; align-items: center; gap: 0.75rem; letter-spacing: -0.02em; }
+.brand-title { align-self: stretch; display: flex; flex-direction: column; justify-content: center; text-align: center; }
 .brand-mark {
   flex: 0 0 auto;
   display: block;
@@ -127,8 +127,33 @@ a { color: inherit; }
   object-fit: contain;
   box-shadow: 0 6px 18px rgba(1, 17, 21, 0.24);
 }
-.brand strong { display: block; font: 700 1.92rem Georgia, serif; }
-.brand small { display: block; color: var(--muted); font-size: 0.67rem; letter-spacing: 0.16em; text-transform: uppercase; }
+.brand-title > strong { display: block; font: 700 1.92rem Georgia, serif; cursor: help; }
+.brand-title > small { display: block; color: var(--muted); font-size: 0.67rem; letter-spacing: 0.16em; text-transform: uppercase; }
+.brand-hint {
+  position: absolute;
+  inset-block-start: 100%;
+  left: 50%;
+  z-index: 5;
+  width: min(28rem, calc(100vw - 1.2rem));
+  padding-block-start: 0.35rem;
+  transform: translateX(-50%);
+  visibility: hidden;
+  text-align: start;
+  letter-spacing: normal;
+}
+.brand-title:not([data-hint-dismissed]):is(:hover, :focus-within) .brand-hint { visibility: visible; }
+.brand-hint p {
+  margin: 0;
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--surface-border);
+  border-radius: 0.65rem;
+  color: var(--surface-ink);
+  background: var(--surface-light);
+  box-shadow: var(--shadow);
+  font-size: 0.85rem;
+  line-height: 1.5;
+}
+.brand-hint a { text-underline-offset: 0.15em; }
 .settings-trigger {
   border: 0;
   background: transparent;
