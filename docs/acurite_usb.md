@@ -87,11 +87,11 @@ sudo authorization; a supported graphical session can use its authentication
 agent. To grant access to a different service account, set `CAELUS_USB_USER` to
 that existing account's name.
 
-Example for `/home/pi/Caelus` and a service account named `pi` (replace both with
-your actual absolute installation path and account):
+Example for a source checkout at `/home/pi/Caelus_Weather` and a service account
+named `pi` (replace both with your actual absolute source path and account):
 
 ```bash
-CAELUS_SETUP_ACURITE_USB=yes CAELUS_USB_USER=pi /home/pi/Caelus/install.sh
+CAELUS_SETUP_ACURITE_USB=yes CAELUS_USB_USER=pi /home/pi/Caelus_Weather/install.sh
 ```
 
 If package installation fails because the apt indexes are stale, update them with

@@ -1,7 +1,7 @@
 # Forecast artwork and mapping contract
 
 Caelus follows `/Users/twfarley/Projects/Sensorius_AI` as the reference implementation.
-The copied artwork lives at `/Users/twfarley/Projects/Caelus/static/weather-glyphs`.
+The copied artwork lives at `/Users/twfarley/Projects/Caelus_Weather/static/weather-glyphs`.
 Its `manifest.json` pins asset set `sensorius-nine-svg-1` with SHA-256 hashes for
 all nine SVGs and the unchanged reference attribution and license files.
 Twemoji v17.0.2 artwork and the Sensorius partly-cloudy-night adaptation are
@@ -16,7 +16,7 @@ render the weather artwork with condition descriptions as alternative text.
 ## Shared rules
 
 The portable JSON cases and rules are at
-`/Users/twfarley/Projects/Caelus/tests/fixtures/forecast-contract-v1.json`.
+`/Users/twfarley/Projects/Caelus_Weather/tests/fixtures/forecast-contract-v1.json`.
 They can be consumed by Python or browser JavaScript without framework dependencies.
 They record Sensorius's existing behavior; changing them requires a coordinated
 contract version change in consuming projects.

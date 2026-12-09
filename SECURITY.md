@@ -55,7 +55,7 @@ those restrictions or add credentials to configured URLs.
 
 If you discover a security issue, report it privately:
 
-- [GitHub private vulnerability reporting](https://github.com/mot-yelraf/Caelus/security/advisories/new)
+- [GitHub private vulnerability reporting](https://github.com/mot-yelraf/Caelus_Weather/security/advisories/new)
 - Email: mot.yelraf@gmail.com
 
 Please include a clear description, steps to reproduce, affected versions, and
