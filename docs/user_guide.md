@@ -346,7 +346,7 @@ Values are displayed in the unit system selected under **Settings > Appearance >
 
 ### Today’s Forecast
 
-The compact forecast card shows today’s condition, temperature, humidity and wind ranges, precipitation chance, historical comparisons, a forecast synopsis when available, up to 24 hourly samples, and six future daily summaries. Use the arrow at the right of the hourly row to page through later hours.
+The **Forecast from Now thru Midnight** summary shows the temperature, humidity, and wind ranges and the chance of precipitation for the rest of the day. The compact card also shows the current forecast condition, historical comparisons, a forecast synopsis when available, up to 24 hourly samples, and six future daily summaries. Use the arrow at the right of the hourly row to page through later hours.
 
 Hourly forecast samples include **FL** (Feels Like) and **WC** (Wind Chill), calculated from the provider’s predicted conditions. Daily cards show their minimum–maximum ranges; Wind Chill ranges include only periods where the calculation applies. A legend above the hourly row explains the abbreviations.
 
