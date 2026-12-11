@@ -1,6 +1,7 @@
 """Serve deterministic Caelus data for the host-side Playwright gate."""
 
 import os
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import RLock
@@ -26,8 +27,9 @@ AppSettings.settings_path = Path(TEMP_DATA.name) / "settings.json"
 class BrowserTestLogger:
     """Provide stable readings without creating or querying SQLite state."""
 
-    def __init__(self, temperature=72.5):
+    def __init__(self, temperature=72.5, history=None):
         self.temperature = temperature
+        self.history = history
 
     def get_latest(self):
         return {
@@ -42,7 +44,13 @@ class BrowserTestLogger:
         }
 
     def get_readings_since(self, cutoff):
-        return []
+        if self.history is None:
+            return []
+        now = datetime.now(timezone.utc).replace(tzinfo=None)
+        return [
+            {"timestamp": (now - timedelta(hours=hours)).isoformat(), **self.history}
+            for hours in range(23, -1, -1)
+        ]
 
     def export_readings(self, max_days, format, unit_system=None, pressure_unit="auto"):
         return "[]" if format == "json" else "timestamp"
@@ -146,14 +154,16 @@ app.state.settings = AppSettings(
     use_ip_location=False,
     timezone="America/Denver",
 )
-app.state.data_logger = BrowserTestLogger()
+app.state.data_logger = BrowserTestLogger(history={
+    "temperature": 74, "humidity": 74, "pressure": 30.1, "wind_dir": 225, "wind_speed": 5,
+})
 app.state.poller = BrowserTestPoller(app.state.settings, "ecowitt")
 app.state.station_lock = RLock()
 app.state.stations = {
     key: StationRuntime(key, name, BrowserTestAdapter(app.state.settings, key), logger, poller)
     for key, name, logger, poller in (
         ("ecowitt", "Ecowitt", app.state.data_logger, app.state.poller),
-        ("acurite_usb", "AcuRite", BrowserTestLogger(55.0), BrowserTestPoller(app.state.settings, "acurite_usb")),
+        ("acurite_usb", "AcuRite", BrowserTestLogger(55.0, {"pressure": 30.1}), BrowserTestPoller(app.state.settings, "acurite_usb")),
         ("wmr100_usb", "Oregon Scientific", BrowserTestLogger(58.1), BrowserTestPoller(app.state.settings, "wmr100_usb")),
         ("davis_vue", "Davis Vantage Vue", BrowserTestLogger(64.2), BrowserTestPoller(app.state.settings, "davis_vue")),
     )

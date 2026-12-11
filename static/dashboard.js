@@ -31,9 +31,9 @@ function displayClock(value, fallback) {
 
   const body = document.body;
   const stationKey = body.dataset.stationKey || "";
-  function stationUrl(path) {
-    if (!stationKey) return path;
-    return `${path}${path.includes("?") ? "&" : "?"}station=${encodeURIComponent(stationKey)}`;
+  function stationUrl(path, key = stationKey) {
+    if (!key) return path;
+    return `${path}${path.includes("?") ? "&" : "?"}station=${encodeURIComponent(key)}`;
   }
   const stationPicker = document.querySelector("[data-station-picker]");
   stationPicker?.addEventListener("change", () => {
@@ -90,7 +90,9 @@ function displayClock(value, fallback) {
       .map((control) => ({name: control.name, value: control.value, checked: control.checked}));
     const disclosures = Array.from(form.querySelectorAll("details:not([data-announcement-disclosure], [data-announcement-station])"), (section) => section.open);
     try {
-      sessionStorage.setItem("caelus-settings-return", JSON.stringify({pane, controls, disclosures}));
+      sessionStorage.setItem("caelus-settings-return", JSON.stringify({
+        pane, controls, disclosures, metricStation: metricDisplayStation.value,
+      }));
     } catch (_error) {
       showToast(settingsStatus, t("Settings saved. Close Settings to refresh the dashboard."));
       dialog.addEventListener("close", () => window.location.reload(), {once: true});
@@ -98,17 +100,32 @@ function displayClock(value, fallback) {
     }
     window.location.reload();
   }
-  const metricStyleInput = form.querySelector("[data-metric-styles-value]");
+  const metricDisplay = form.querySelector("[data-metric-display]");
+  const metricDisplayStation = metricDisplay.querySelector("[data-metric-display-station]");
+  const metricDisplayStatus = metricDisplay.querySelector("[data-metric-display-status]");
+  const metricDisplayInput = form.elements.station_metric_display;
+  const dashboardMetricStation = metricDisplay.dataset.dashboardStation;
+  const metricOrderGrid = metricDisplay.querySelector(".metric-style-grid");
+  const metricOrderHint = document.getElementById("metricOrderHint");
+  const metricOrderAnnouncement = metricDisplay.querySelector("[data-metric-order-announcement]");
+  const metricOrderScroller = metricDisplay.closest(".appearance-pane-scroll");
+  const savedMetricDisplays = JSON.parse(metricDisplay.querySelector("[data-station-metric-profiles]").textContent);
+  const metricFields = new Map(Array.from(metricOrderGrid.children, (field) => [
+    field.dataset.metricOrderKey, field,
+  ]));
+  let metricDisplayDrafts = {};
+  let metricCardSave = Promise.resolve();
+  let visibleMetricKeys = new Set();
+  let metricDrag;
   const allMetricStyles = form.querySelector("[data-all-metric-styles]");
   const metricStyleSelects = Array.from(form.querySelectorAll("[data-metric-style-key]"));
-  const metricDisplayStyles = Object.fromEntries(
-    metricStyleSelects.map((select) => [select.dataset.metricStyleKey, select.value])
-  );
+  let visibleMetricStyles = [];
+  let metricDisplayRequest = 0;
   const customThemeProperties = ["--surface-light", "--surface-tint", "--surface-ink", "--surface-muted", "--surface-accent", "--surface-border", "--scene-image", "--scene-position", "--scene-fallback", "--scene-shade", "--scene-vignette", "--accent", "--accent-2", "--line"];
-  const tileStyleSelect = form.querySelector('[name="metric_tile_style"]');
-  let originalTileStyle = body.dataset.metricTileStyle || "theme";
+  const tileStyleSelect = metricDisplay.querySelector("[data-metric-tile-style-selector]");
 
   function applyTileStyle(style) {
+    if (body.dataset.metricTileStyle === style) return;
     body.dataset.metricTileStyle = style;
     document.querySelectorAll(".weather-metric-card").forEach((card) => {
       card.dispatchEvent(new Event("themechange"));
@@ -132,33 +149,220 @@ function displayClock(value, fallback) {
     }
   }
 
-  function syncMetricStyleInput() {
-    if (metricStyleInput) metricStyleInput.value = JSON.stringify(metricDisplayStyles);
+  function mergeMetricDisplay(base, patch) {
+    return patch.styles ? {...base, ...patch, styles: {...base.styles, ...patch.styles}} : {...base, ...patch};
+  }
+
+  function metricDisplayFor(station) {
+    return mergeMetricDisplay(savedMetricDisplays[station] ?? {
+      tile_style: "theme", styles: {}, order: [],
+    }, metricDisplayDrafts[station] ?? {});
+  }
+
+  function syncMetricDisplayInput() {
+    metricDisplayInput.value = JSON.stringify(metricDisplayDrafts);
+  }
+
+  function updateMetricDisplayDraft(station, patch) {
+    metricDisplayDrafts[station] = mergeMetricDisplay(metricDisplayDrafts[station] ?? {}, patch);
+    syncMetricDisplayInput();
+  }
+
+  function metricStyle(preferences, key) {
+    return preferences.styles[key] ?? (key === "rain_total" ? "gauge" : "graph24hr");
+  }
+
+  function renderMetricDisplayControls() {
+    const preferences = metricDisplayFor(metricDisplayStation.value);
+    tileStyleSelect.value = preferences.tile_style;
+    tileStyleSelect.disabled = !metricDisplayStation.value;
+    metricStyleSelects.forEach((select) => {
+      select.value = metricStyle(preferences, select.dataset.metricStyleKey);
+    });
+    updateAllMetricStyles();
+    applyTileStyle(metricDisplayFor(dashboardMetricStation).tile_style);
   }
 
   function updateAllMetricStyles() {
-    if (!allMetricStyles) return;
-    const styles = new Set(metricStyleSelects.map((select) => select.value));
-    allMetricStyles.value = styles.size === 1 ? metricStyleSelects[0]?.value || "" : "";
+    const styles = new Set(visibleMetricStyles.map((select) => select.value));
+    allMetricStyles.disabled = !visibleMetricStyles.length;
+    allMetricStyles.value = styles.size === 1 ? visibleMetricStyles[0].value : "";
+  }
+
+  function currentMetricOrder() {
+    return [...new Set([...metricDisplayFor(metricDisplayStation.value).order, ...metricFields.keys()])];
+  }
+
+  function showMetricDisplayFields(keys) {
+    visibleMetricKeys = keys;
+    visibleMetricStyles = [];
+    for (const key of currentMetricOrder()) {
+      const field = metricFields.get(key);
+      const visible = keys.has(key);
+      field.hidden = !visible;
+      field.querySelector(".metric-order-handle").disabled = keys.size < 2;
+      metricOrderGrid.append(field);
+      if (visible) visibleMetricStyles.push(field.querySelector("select"));
+    }
+    metricOrderHint.hidden = keys.size < 2;
+    updateAllMetricStyles();
+  }
+
+  function moveMetric(source, destination) {
+    const order = currentMetricOrder();
+    const visible = order.filter((key) => visibleMetricKeys.has(key));
+    const from = visible.indexOf(source);
+    const to = visible.indexOf(destination);
+    if (from < 0 || to < 0 || from === to) return;
+    visible.splice(from, 1);
+    visible.splice(to, 0, source);
+    // Keep the slots of metrics temporarily absent from the station's history.
+    let index = 0;
+    const nextOrder = order.map((key) =>
+      visibleMetricKeys.has(key) ? visible[index++] : key
+    );
+    updateMetricDisplayDraft(metricDisplayStation.value, {order: nextOrder});
+    showMetricDisplayFields(visibleMetricKeys);
+    const field = metricFields.get(source);
+    field.querySelector(".metric-order-handle").focus();
+    metricOrderAnnouncement.textContent = t("{metric} moved to position {position}.", {
+      metric: field.querySelector("label").textContent, position: displayNumber(to + 1),
+    });
+  }
+
+  metricOrderGrid.addEventListener("keydown", (event) => {
+    const handle = event.target.closest(".metric-order-handle");
+    if (!handle) return;
+    const columns = getComputedStyle(metricOrderGrid).gridTemplateColumns.split(" ").length;
+    const inlineStep = getComputedStyle(metricOrderGrid).direction === "rtl" ? -1 : 1;
+    const step = {
+      ArrowLeft: -inlineStep, ArrowRight: inlineStep, ArrowUp: -columns, ArrowDown: columns,
+    }[event.key];
+    if (!step) return;
+    event.preventDefault();
+    const source = handle.closest("[data-metric-order-key]").dataset.metricOrderKey;
+    const visible = visibleMetricStyles.map((select) => select.dataset.metricStyleKey);
+    moveMetric(source, visible[visible.indexOf(source) + step]);
+  });
+
+  function metricDropTarget(x, y) {
+    const field = document.elementFromPoint(x, y)?.closest("[data-metric-order-key]");
+    return field?.parentElement === metricOrderGrid ? field : null;
+  }
+
+  function updateMetricDrag() {
+    if (!metricDrag) return;
+    const {x, y, field} = metricDrag;
+    const bounds = metricOrderScroller.getBoundingClientRect();
+    if (x >= bounds.left && x <= bounds.right && y >= bounds.top && y <= bounds.bottom) {
+      if (y < bounds.top + 36) metricOrderScroller.scrollTop -= 10;
+      if (y > bounds.bottom - 36) metricOrderScroller.scrollTop += 10;
+    }
+    const target = metricDropTarget(x, y);
+    metricDrag.target?.classList.remove("is-metric-drop-target");
+    metricDrag.target = target === field ? null : target;
+    metricDrag.target?.classList.add("is-metric-drop-target");
+    metricDrag.frame = requestAnimationFrame(updateMetricDrag);
+  }
+
+  function endMetricDrag() {
+    if (!metricDrag) return;
+    cancelAnimationFrame(metricDrag.frame);
+    metricDrag.field.classList.remove("is-metric-dragging");
+    metricDrag.target?.classList.remove("is-metric-drop-target");
+    metricDrag = null;
+  }
+
+  metricOrderGrid.addEventListener("pointerdown", (event) => {
+    const handle = event.target.closest(".metric-order-handle");
+    if (!handle || handle.disabled || event.button !== 0 || metricDrag) return;
+    const field = handle.closest("[data-metric-order-key]");
+    handle.setPointerCapture(event.pointerId);
+    metricDrag = {
+      pointer: event.pointerId, field, x: event.clientX, y: event.clientY,
+      frame: requestAnimationFrame(updateMetricDrag),
+    };
+    field.classList.add("is-metric-dragging");
+  });
+  metricOrderGrid.addEventListener("pointermove", (event) => {
+    if (metricDrag?.pointer !== event.pointerId) return;
+    metricDrag.x = event.clientX;
+    metricDrag.y = event.clientY;
+  });
+  metricOrderGrid.addEventListener("pointerup", (event) => {
+    if (metricDrag?.pointer !== event.pointerId) return;
+    const source = metricDrag.field.dataset.metricOrderKey;
+    const target = metricDropTarget(event.clientX, event.clientY)?.dataset.metricOrderKey;
+    endMetricDrag();
+    moveMetric(source, target);
+  });
+  for (const name of ["pointercancel", "lostpointercapture"]) {
+    metricOrderGrid.addEventListener(name, (event) => {
+      if (metricDrag?.pointer === event.pointerId) endMetricDrag();
+    });
+  }
+
+  async function loadMetricDisplay() {
+    const request = ++metricDisplayRequest;
+    endMetricDrag();
+    showMetricDisplayFields(new Set());
+    renderMetricDisplayControls();
+    if (!metricDisplayStation.value || metricDisplayStation.selectedOptions[0]?.disabled) {
+      metricDisplayStatus.textContent = "";
+      return;
+    }
+    metricDisplayStatus.textContent = t("Loading 24-hour weather sensor history…");
+    try {
+      const response = await fetch(stationUrl("/api/metrics/24h", metricDisplayStation.value), {cache: "no-store"});
+      if (!response.ok) throw new Error();
+      const {metrics} = await response.json();
+      if (request !== metricDisplayRequest) return;
+      showMetricDisplayFields(new Set(metrics.map((metric) => metric.key)));
+      metricDisplayStatus.textContent = visibleMetricStyles.length ? "" :
+        t("No valid sensor readings have been stored in the last 24 hours.");
+    } catch (_error) {
+      if (request === metricDisplayRequest) {
+        metricDisplayStatus.textContent = t("The 24-hour weather history could not be loaded.");
+      }
+    }
+  }
+
+  metricDisplay.addEventListener("toggle", () => {
+    if (metricDisplay.open) loadMetricDisplay();
+  });
+  metricDisplayStation.addEventListener("change", loadMetricDisplay);
+
+  function syncMetricDisplayStations() {
+    const available = Array.from(metricDisplayStation.options).filter((option) => !option.disabled);
+    metricDisplayStation.disabled = !available.length;
+    if (available.some((option) => option.selected)) return;
+    const next = available[0]?.value ?? "";
+    if (metricDisplayStation.value !== next) {
+      metricDisplayStation.value = next;
+      if (metricDisplay.open) loadMetricDisplay();
+      else renderMetricDisplayControls();
+    }
   }
 
   metricStyleSelects.forEach((select) => {
     select.addEventListener("change", () => {
-      metricDisplayStyles[select.dataset.metricStyleKey] = select.value;
-      syncMetricStyleInput();
+      updateMetricDisplayDraft(metricDisplayStation.value, {styles: {[select.dataset.metricStyleKey]: select.value}});
       updateAllMetricStyles();
     });
   });
   allMetricStyles?.addEventListener("change", () => {
     if (!allMetricStyles.value) return;
-    metricStyleSelects.forEach((select) => {
-      select.value = allMetricStyles.value;
-      metricDisplayStyles[select.dataset.metricStyleKey] = allMetricStyles.value;
-    });
-    syncMetricStyleInput();
+    const styles = Object.fromEntries(visibleMetricStyles.map((select) => [
+      select.dataset.metricStyleKey, allMetricStyles.value,
+    ]));
+    updateMetricDisplayDraft(metricDisplayStation.value, {styles});
+    renderMetricDisplayControls();
   });
-  syncMetricStyleInput();
-  updateAllMetricStyles();
+  tileStyleSelect.addEventListener("change", () => {
+    updateMetricDisplayDraft(metricDisplayStation.value, {tile_style: tileStyleSelect.value});
+    applyTileStyle(metricDisplayFor(dashboardMetricStation).tile_style);
+  });
+  renderMetricDisplayControls();
 
   function applyTheme(theme, styleText = "") {
     Array.from(body.classList)
@@ -209,11 +413,14 @@ function displayClock(value, fallback) {
   }
 
   function closeSettings(restoreTheme) {
+    endMetricDrag();
     if (restoreTheme) {
-      applyTileStyle(originalTileStyle);
-      if (tileStyleSelect) tileStyleSelect.value = originalTileStyle;
+      metricDisplayDrafts = {};
+      syncMetricDisplayInput();
+      renderMetricDisplayControls();
+      showMetricDisplayFields(visibleMetricKeys);
+      applyThemeInput(themeInputs().find((input) => input.value === originalTheme));
     }
-    if (restoreTheme) applyThemeInput(themeInputs().find((input) => input.value === originalTheme));
     dialog.close();
     body.classList.remove("modal-open");
     resumeDeferredForecastRefresh();
@@ -247,7 +454,6 @@ function displayClock(value, fallback) {
   });
   form.addEventListener("change", (event) => {
     if (event.target.matches('input[name="theme"]')) applyThemeInput(event.target);
-    if (event.target === tileStyleSelect) applyTileStyle(tileStyleSelect.value);
   });
   dialog.addEventListener("cancel", (event) => {
     event.preventDefault();
@@ -578,6 +784,7 @@ function displayClock(value, fallback) {
       showToast(settingsStatus, t("Saving settings…"));
     }
     try {
+      if (paneName === "appearance") await metricCardSave;
       const response = await mutationFetch(form.action, {method: "POST", body: formData});
       const payload = await response.json().catch(() => ({}));
       if (!response.ok || !payload.ok) {
@@ -585,7 +792,14 @@ function displayClock(value, fallback) {
           ? t(payload.detail) : t("Settings could not be saved ({status})", {status: response.status}));
       }
       if (paneName === "appearance") {
-        originalTileStyle = tileStyleSelect?.value || originalTileStyle;
+        const submitted = JSON.parse(formData.get("station_metric_display"));
+        for (const [station, patch] of Object.entries(submitted)) {
+          savedMetricDisplays[station] = mergeMetricDisplay(savedMetricDisplays[station], patch);
+          if (JSON.stringify(metricDisplayDrafts[station]) === JSON.stringify(patch)) {
+            delete metricDisplayDrafts[station];
+          }
+        }
+        syncMetricDisplayInput();
         originalTheme = themeInputs().find((input) => input.checked)?.value || originalTheme;
       }
       if (settingsStatus) showToast(settingsStatus, t(paneSavedMessages[paneName] || "Settings saved."));
@@ -865,6 +1079,9 @@ function displayClock(value, fallback) {
       const saved = await ecowittRequest(`/api/stations/${key}/settings`, payload);
       const option = stationPicker?.querySelector(`option[value="${key}"]`);
       if (option) option.disabled = !saved.enabled;
+      const metricOption = metricDisplayStation.querySelector(`option[value="${key}"]`);
+      if (metricOption) metricOption.disabled = !saved.enabled;
+      syncMetricDisplayStations();
       if (key === "ecowitt" && ecowittSummary) {
         ecowittSummary.textContent = enabled ? ecowittDiscovery?.gateway_model || t("Ecowitt polling enabled") : t("Ecowitt polling disabled");
       }
@@ -909,12 +1126,15 @@ function displayClock(value, fallback) {
         const status = item.status;
         const option = stationPicker?.querySelector(`option[value="${item.key}"]`);
         if (option) option.disabled = !status.enabled;
+        const metricOption = Array.from(metricDisplayStation.options).find((option) => option.value === item.key);
+        if (metricOption) metricOption.disabled = !status.enabled;
         const target = form.querySelector(`[data-source-status="${item.key}"]`);
         if (!target) return;
         target.textContent = !status.enabled ? t("Disabled · history retained") : status.last_error ||
           (status.observation_fresh ? t("Receiving fresh observations") : status.connected ? t("Connected · waiting for outdoor sensors") : t("Waiting for connection"));
         target.classList.toggle("is-error", Boolean(status.enabled && status.last_error));
       });
+      syncMetricDisplayStations();
     } catch (_error) {
       updateAnnouncementStations([]);
       form.querySelectorAll("[data-source-status]").forEach((item) => { item.textContent = t("Connection status unavailable"); });
@@ -2220,17 +2440,30 @@ function displayClock(value, fallback) {
     }
   }
 
-  async function persistMetricDisplayStyles() {
-    syncMetricStyleInput();
-    const formData = new FormData();
-    formData.append("csrf_token", form.querySelector('input[name="csrf_token"]')?.value || "");
-    formData.append("settings_pane", "appearance");
-    formData.append("metric_display_styles", JSON.stringify(metricDisplayStyles));
-    try {
-      await mutationFetch(form.action, {method: "POST", body: formData});
-    } catch (_error) {
-      // The card has already changed locally; the next Appearance save retries it.
-    }
+  function persistMetricCardStyle(key, style) {
+    const station = dashboardMetricStation;
+    const patch = {styles: {[key]: style}};
+    updateMetricDisplayDraft(station, patch);
+    metricCardSave = metricCardSave.then(async () => {
+      const formData = new FormData();
+      formData.append("csrf_token", form.querySelector('input[name="csrf_token"]')?.value || "");
+      formData.append("settings_pane", "appearance");
+      formData.append("station_metric_display", JSON.stringify({[station]: patch}));
+      try {
+        const response = await mutationFetch(form.action, {method: "POST", body: formData});
+        if (!response.ok) return;
+        savedMetricDisplays[station] = mergeMetricDisplay(savedMetricDisplays[station], patch);
+        const draft = metricDisplayDrafts[station];
+        if (draft?.styles?.[key] === style) {
+          delete draft.styles[key];
+          if (!Object.keys(draft.styles).length) delete draft.styles;
+          if (!Object.keys(draft).length) delete metricDisplayDrafts[station];
+          syncMetricDisplayInput();
+        }
+      } catch (_error) {
+        // The card has already changed locally; the next Appearance save retries it.
+      }
+    });
   }
 
   function createMetricCard(metric, generatedAt, timezoneName) {
@@ -2268,8 +2501,7 @@ function displayClock(value, fallback) {
     card.append(heading, visual, stats);
 
     const isWindRose = metric.key === "wind_dir" && metric.wind_speed;
-    let displayStyle = metricDisplayStyles[metric.key]
-      || (metric.key === "rain_total" ? "gauge" : "graph24hr");
+    let displayStyle = metricStyle(metricDisplayFor(dashboardMetricStation), metric.key);
 
     function updateStats(displayedMetric, hours) {
       const statsByHours = displayedMetric.stats_by_hours;
@@ -2330,12 +2562,8 @@ function displayClock(value, fallback) {
 
     function cycleDisplayStyle() {
       displayStyle = displayStyle === "graph24hr" ? "graph6hr" : displayStyle === "graph6hr" ? "gauge" : "graph24hr";
-      metricDisplayStyles[metric.key] = displayStyle;
-      const selector = metricStyleSelects.find((item) => item.dataset.metricStyleKey === metric.key);
-      if (selector) selector.value = displayStyle;
-      updateAllMetricStyles();
       render();
-      persistMetricDisplayStyles();
+      persistMetricCardStyle(metric.key, displayStyle);
     }
 
     card.addEventListener("themechange", render);
@@ -2760,18 +2988,17 @@ function displayClock(value, fallback) {
           }
         });
       });
-      metricStyleSelects.forEach((select) => {
-        metricDisplayStyles[select.dataset.metricStyleKey] = select.value;
-      });
-      syncMetricStyleInput();
-      updateAllMetricStyles();
+      if (Array.from(metricDisplayStation.options).some((option) => (
+        option.value === saved.metricStation && !option.disabled
+      ))) metricDisplayStation.value = saved.metricStation;
+      metricDisplayDrafts = JSON.parse(metricDisplayInput.value || "{}");
+      renderMetricDisplayControls();
       // originalTheme remains the persisted theme for cancel-time restoration.
       dialog.showModal();
       body.classList.add("modal-open");
       syncArchiveDestinationFields();
       activatePane(saved.pane, true);
       applyThemeInput(themeInputs().find((input) => input.checked));
-      applyTileStyle(tileStyleSelect?.value || originalTileStyle);
       showToast(settingsStatus, t(paneSavedMessages[saved.pane] || "Settings saved."));
     }
   } catch (_error) {

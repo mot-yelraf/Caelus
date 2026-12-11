@@ -578,29 +578,127 @@ def verify_metric_finishes(page: Page, base_url: str) -> None:
     page.locator('[data-settings-pane="appearance"]').click()
     sections = page.locator('[data-pane="appearance"] .appearance-section')
     headings = sections.locator('summary strong').all_text_contents()
-    assert headings == ["Display Style", "Language & Region", "Map", "Metric Tile Style", "Metrics", "Theme"]
-    sections.filter(has_text="Metric Tile Style").locator('summary').click()
-    finish = page.locator('[name="metric_tile_style"]')
+    assert headings == ["Language & Region", "Map", "Metric Display", "Metrics", "Theme"]
+    metric_display = sections.filter(has=page.get_by_text("Metric Display", exact=True))
+    metric_display.locator('summary').click()
+    station = metric_display.get_by_role("combobox", name="Station", exact=True)
+    bulk_style = metric_display.get_by_role("combobox", name="All metrics", exact=True)
+    finish = metric_display.get_by_role("combobox", name="Metric Tile Style", exact=True)
+    visible_fields = metric_display.locator("[data-metric-style-key]:visible")
+    expect(station).to_be_disabled()
+    expect(station).to_have_value("")
+    expect(bulk_style).to_be_disabled()
+    for key, fields in (
+        ("ecowitt", {"gateway_url": "http://192.0.2.1"}),
+        ("acurite_usb", {"model": "01536"}),
+    ):
+        response = page.request.post(f"{base_url}/api/stations/{key}/settings", data={
+            "csrf_token": "playwright-test-token", "enabled": True,
+            "poll_interval_seconds": 300, **fields,
+        })
+        assert response.ok
+    page.reload(wait_until="domcontentloaded")
+    page.locator('[data-open-settings]').click()
+    page.locator('[data-settings-pane="appearance"]').click()
+    metric_display.locator('summary').click()
+    expect(station).to_have_value("ecowitt")
+    expect(station.locator('option[value="wmr100_usb"]:disabled')).to_have_count(1)
+    expect(visible_fields).to_have_count(6)
+    default_order = ["temperature", "humidity", "wind_dir", "vpd", "pressure", "wind_speed"]
+
+    def visible_order():
+        return visible_fields.evaluate_all("nodes => nodes.map(node => node.dataset.metricStyleKey)")
+
+    assert visible_order() == default_order
+    humidity_handle = metric_display.get_by_role("button", name="Move Outdoor relative humidity")
+    humidity_handle.press("ArrowLeft")
+    assert visible_order()[:2] == ["humidity", "temperature"]
+    page.locator('[data-close-settings]').first.click()
+    page.locator('[data-open-settings]').click()
+    expect(visible_fields).to_have_count(6)
+    assert visible_order() == default_order
+    assert metric_display.locator(".metric-style-bulk").evaluate(
+        "row => new Set(Array.from(row.querySelectorAll('select'), select => select.offsetTop)).size"
+    ) == 1
+    humidity = metric_display.locator('[data-metric-style-key="humidity"]')
+    pressure = metric_display.locator('[data-metric-style-key="pressure"]')
     finish.select_option("chrome")
     expect(page.locator('body')).to_have_attribute('data-metric-tile-style', 'chrome')
     page.locator('[data-close-settings]').first.click()
     expect(page.locator('body')).to_have_attribute('data-metric-tile-style', 'theme')
     page.locator('[data-open-settings]').click()
     page.locator('[data-settings-pane="appearance"]').click()
+    handle = metric_display.get_by_role("button", name="Move Relative pressure")
+    drop = metric_display.locator('[data-metric-order-key="temperature"]')
+    handle.scroll_into_view_if_needed()
+    origin = handle.bounding_box()
+    destination = drop.bounding_box()
+    assert origin and destination
+    page.mouse.move(origin["x"] + origin["width"] / 2, origin["y"] + origin["height"] / 2)
+    page.mouse.down()
+    page.mouse.move(destination["x"] + destination["width"] / 2,
+                    destination["y"] + destination["height"] / 2, steps=8)
+    expect(drop).to_have_class(re.compile("is-metric-drop-target"))
+    page.mouse.up()
+    saved_order = ["pressure", "temperature", "humidity", "wind_dir", "vpd", "wind_speed"]
+    assert visible_order() == saved_order
+    expect(metric_display.locator("[data-metric-order-announcement]")).to_have_text(
+        "Relative pressure moved to position 1."
+    )
+    initial_humidity_style = humidity.input_value()
+    pressure.select_option("graph6hr")
+    finish.select_option("chrome")
+    station.select_option("acurite_usb")
+    expect(finish).to_have_value("theme")
+    expect(pressure).to_have_value("graph24hr")
+    expect(page.locator("body")).to_have_attribute("data-metric-tile-style", "chrome")
+    expect(visible_fields).to_have_count(1)
+    expect(humidity).to_be_hidden()
+    expect(pressure).to_be_visible()
+    bulk_style.select_option("gauge")
+    expect(pressure).to_have_value("gauge")
+    expect(humidity).to_have_value(initial_humidity_style)
+    expect(page.locator("[data-station-picker]")).to_have_value("ecowitt")
     finish.select_option("brass_mahogany")
     page.locator('[data-settings-pane="station"]').click()
     page.locator('[data-station-card="ecowitt"] > summary').click()
     page.locator('[data-settings-pane="appearance"]').click()
-    sections.filter(has_text="Display Style").locator('summary').click()
     disclosure_states = page.locator('#settingsDialog details').evaluate_all('nodes => nodes.map(node => node.open)')
     page.locator('[data-save-pane="appearance"]').click()
     expect(page.locator('[data-settings-status]')).to_have_text('Appearance saved.')
     assert page.locator('#settingsDialog details').evaluate_all('nodes => nodes.map(node => node.open)') == disclosure_states
+    expect(station).to_have_value("acurite_usb")
+    expect(pressure).to_be_visible()
+    expect(pressure).to_have_value("gauge")
+    expect(finish).to_have_value("brass_mahogany")
+    expect(page.locator("body")).to_have_attribute("data-metric-tile-style", "chrome")
+    expect(page.locator("#weatherHistoryTitle")).to_contain_text("Ecowitt · 24-hour sensor metrics")
+    dashboard_cards = page.locator(".weather-metric-card")
+    expect(dashboard_cards).to_have_count(6)
+    assert dashboard_cards.evaluate_all("nodes => nodes.map(node => node.dataset.metricKey)") == saved_order
+    station.select_option("ecowitt")
+    expect(visible_fields).to_have_count(6)
+    assert visible_order() == saved_order
+    expect(finish).to_have_value("chrome")
+    expect(pressure).to_have_value("graph6hr")
+    other_station = page.context.new_page()
+    other_station.route("https://embed.windy.com/**", lambda route: route.abort())
+    other_station.goto(f"{base_url}/?station=acurite_usb", wait_until="domcontentloaded")
+    expect(other_station.locator("#weatherHistoryTitle")).to_contain_text("AcuRite · 24-hour sensor metrics")
+    expect(other_station.locator("body")).to_have_attribute("data-metric-tile-style", "brass_mahogany")
+    other_card = other_station.locator('.weather-metric-card[data-metric-key="pressure"]')
+    expect(other_card.locator(".metric-visual")).to_have_class(re.compile("is-gauge"))
+    with other_station.expect_response(lambda response: response.url == f"{base_url}/settings" and response.request.method == "POST") as card_save:
+        other_card.click()
+    assert card_save.value.ok
+    other_station.reload(wait_until="domcontentloaded")
+    expect(other_card.locator(".metric-visual")).not_to_have_class(re.compile("is-gauge"))
+    other_station.close()
     page.locator('[data-settings-pane="forecast"]').click()
     page.locator('[data-save-pane="forecast"]').click()
     expect(page.locator('[data-settings-status]')).to_have_text('Forecast saved.')
     assert page.locator('#settingsDialog details').evaluate_all('nodes => nodes.map(node => node.open)') == disclosure_states
-    expect(page.locator('body')).to_have_attribute('data-metric-tile-style', 'brass_mahogany')
+    expect(page.locator('body')).to_have_attribute('data-metric-tile-style', 'chrome')
 
     page.locator('[data-settings-pane="appearance"]').click()
     map_section = sections.filter(has=page.get_by_text("Map", exact=True))
@@ -674,7 +772,7 @@ def verify_metric_finishes(page: Page, base_url: str) -> None:
 
     page.locator('[data-close-settings]').first.click()
     page.reload(wait_until="domcontentloaded")
-    expect(page.locator('body')).to_have_attribute('data-metric-tile-style', 'brass_mahogany')
+    expect(page.locator('body')).to_have_attribute('data-metric-tile-style', 'chrome')
 
     expect(page.locator("#settingsDialog details[open]")).to_have_count(0)
     now = datetime.now(timezone.utc)
@@ -702,7 +800,7 @@ def verify_metric_finishes(page: Page, base_url: str) -> None:
     for tile_finish in ("theme", "chrome", "brass", "brass_mahogany"):
         response = page.context.request.post(f"{base_url}/settings", form={
             "csrf_token": "playwright-test-token", "settings_pane": "appearance",
-            "metric_tile_style": tile_finish, "metric_display_styles": json.dumps(styles),
+            "station_metric_display": json.dumps({"ecowitt": {"tile_style": tile_finish, "styles": styles}}),
         })
         assert response.ok
         page.reload(wait_until="domcontentloaded")

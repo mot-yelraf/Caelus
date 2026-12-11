@@ -14,7 +14,8 @@
     <link rel="stylesheet" href="/static/styles.css?v={{ version }}" />
     <script src="/static/dashboard.js?v={{ version }}" defer></script>
   </head>
-  <body class="{% if settings.theme.startswith('custom:') %}theme-custom{% else %}theme-{{ settings.theme }}{% endif %}" data-theme-selection="{{ settings.theme }}" data-metric-tile-style="{{ settings.metric_tile_style }}" data-station-timezone="{{ settings.timezone }}" data-station-key="{{ active_station | default('') }}" data-poll-interval-seconds="{{ station_interval | default(settings.poll_interval_seconds) }}"{% if active_theme_style %} style="{{ active_theme_style }}"{% endif %}>
+  {% set active_metric_display = station_metric_display[metric_station_key] %}
+  <body class="{% if settings.theme.startswith('custom:') %}theme-custom{% else %}theme-{{ settings.theme }}{% endif %}" data-theme-selection="{{ settings.theme }}" data-metric-tile-style="{{ active_metric_display.tile_style }}" data-station-timezone="{{ settings.timezone }}" data-station-key="{{ active_station | default('') }}" data-poll-interval-seconds="{{ station_interval | default(settings.poll_interval_seconds) }}"{% if active_theme_style %} style="{{ active_theme_style }}"{% endif %}>
     {% macro reading(value, suffix='') -%}{{ locale.number(value) if value is not none else '—' }}{{ suffix if value is not none else '' }}{%- endmacro %}
     {% set metric_display = settings.unit_system == 'metric' %}
     {% set absolute_usb = active_station in ('acurite_usb', 'wmr100_usb') and settings.altitude_m is none %}
@@ -235,7 +236,7 @@
 
       <section class="weather-history" id="weather-history" aria-labelledby="weatherHistoryTitle" data-weather-history data-timezone="{{ settings.timezone }}">
         <div class="weather-history-heading">
-          <div><p class="eyebrow">{{ t('Weather station history') }}</p><h2 id="weatherHistoryTitle"><button class="metric-expansion-toggle" type="button" data-toggle-weather-metrics aria-expanded="false" aria-controls="weatherMetricGrid" aria-label="{{ t('Show all weather sensor metrics') }}" hidden><span aria-hidden="true">▶</span></button><span>{{ t('24-hour sensor metrics') }}</span><span class="sensor-online-status" data-sensor-online-status role="status"><span class="status-dot" aria-hidden="true"></span><span data-sensor-online-label>{{ t('Checking') }}</span></span></h2></div>
+          <div><p class="eyebrow">{{ t('Weather station history') }}</p><h2 id="weatherHistoryTitle"><button class="metric-expansion-toggle" type="button" data-toggle-weather-metrics aria-expanded="false" aria-controls="weatherMetricGrid" aria-label="{{ t('Show all weather sensor metrics') }}" hidden><span aria-hidden="true">▶</span></button><span>{% if active_station %}{{ t('{station} · 24-hour sensor metrics', station=t(active_station_name)) }}{% else %}{{ t('24-hour sensor metrics') }}{% endif %}</span><span class="sensor-online-status" data-sensor-online-status role="status"><span class="status-dot" aria-hidden="true"></span><span data-sensor-online-label>{{ t('Checking') }}</span></span></h2></div>
         </div>
         <div class="weather-metric-grid" id="weatherMetricGrid" data-weather-metric-grid aria-live="polite">
           <p class="metric-loading">{{ t('Loading 24-hour weather sensor history…') }}</p>
@@ -377,14 +378,6 @@
                 <div class="pane-heading"><div><h3>{{ t('Choose your world') }}</h3></div></div>
                 <div class="appearance-sections">
                   <details class="appearance-section">
-                    <summary><span><strong>{{ t('Display Style') }}</strong><small>{{ t('Choose the initial view for each metric card.') }}</small></span></summary>
-                    <div class="appearance-section-content">
-                      <input type="hidden" name="metric_display_styles" data-metric-styles-value value="" />
-                      <div class="metric-style-bulk"><label class="field"><span>{{ t('All metrics') }}</span><select data-all-metric-styles><option value="">{{ t('Mixed') }}</option><option value="graph24hr">{{ t('24Hr Graph') }}</option><option value="graph6hr">{{ t('6Hr Graph') }}</option><option value="gauge">{{ t('Gauge') }}</option></select></label></div>
-                      <div class="metric-style-grid">{% for metric in metric_display_options %}{% set default_style = 'gauge' if metric.key == 'rain_total' else 'graph24hr' %}<label class="field metric-style-field"><span>{{ t(metric.label) }}</span><select data-metric-style-key="{{ metric.key }}"><option value="graph24hr" {% if settings.metric_display_styles.get(metric.key, default_style) == 'graph24hr' %}selected{% endif %}>{{ t('24Hr Graph') }}</option><option value="graph6hr" {% if settings.metric_display_styles.get(metric.key) == 'graph6hr' %}selected{% endif %}>{{ t('6Hr Graph') }}</option><option value="gauge" {% if settings.metric_display_styles.get(metric.key, default_style) == 'gauge' %}selected{% endif %}>{{ t('Gauge') }}</option></select></label>{% endfor %}</div>
-                    </div>
-                  </details>
-                  <details class="appearance-section">
                     <summary><span><strong>{{ t('Language & Region') }}</strong><small>{{ t('Use US English or follow this device’s language and region.') }}</small></span></summary>
                     <div class="appearance-section-content">
                       <label class="field"><span>{{ t('Display language') }}</span>
@@ -401,9 +394,45 @@
                       <label class="field"><span>{{ t('Windy embed URL') }}</span><input type="url" name="windy_iframe_url" value="{{ settings.windy_iframe_url }}" required /></label>
                     </div>
                   </details>
-                  <details class="appearance-section">
-                    <summary><span><strong>{{ t('Metric Tile Style') }}</strong><small>{{ t('Choose the finish for all metric tiles.') }}</small></span></summary>
-                    <div class="appearance-section-content"><label class="field"><span>{{ t('Tile finish') }}</span><select name="metric_tile_style">{% for value, label in [('theme','Theme'),('chrome','Chrome'),('brass','Brass'),('brass_mahogany','Brass + Mahogany')] %}<option value="{{ value }}" {% if settings.metric_tile_style == value %}selected{% endif %}>{{ t(label) }}</option>{% endfor %}</select></label></div>
+                  <details class="appearance-section" data-metric-display data-dashboard-station="{{ metric_station_key }}">
+                    <summary><strong>{{ t('Metric Display') }}</strong></summary>
+                    <div class="appearance-section-content">
+                      <script type="application/json" data-station-metric-profiles>{{ station_metric_display | tojson }}</script>
+                      <input type="hidden" name="station_metric_display" value="{}" />
+                      {% set enabled_stations = available_stations | selectattr('enabled') | list %}
+                      <div class="metric-style-bulk">
+                        <label class="field"><span>{{ t('Station') }}</span><select data-metric-display-station{% if not enabled_stations %} disabled{% endif %}>
+                          <option value="" disabled hidden{% if not enabled_stations %} selected{% endif %}>{{ t('No enabled stations') }}</option>
+                          {% for item in available_stations %}
+                            <option value="{{ item.key }}"{% if not item.enabled %} disabled{% elif item.key == active_station %} selected{% endif %}>{{ item.name }}</option>
+                          {% endfor %}
+                        </select></label>
+                        <label class="field"><span>{{ t('All metrics') }}</span><select data-all-metric-styles disabled><option value="">{{ t('Mixed') }}</option><option value="graph24hr">{{ t('24Hr Graph') }}</option><option value="graph6hr">{{ t('6Hr Graph') }}</option><option value="gauge">{{ t('Gauge') }}</option></select></label>
+                        <label class="field"><span>{{ t('Metric Tile Style') }}</span><select data-metric-tile-style-selector{% if not enabled_stations %} disabled{% endif %}>{% for value, label in [('theme','Theme'),('chrome','Chrome'),('brass','Brass'),('brass_mahogany','Brass + Mahogany')] %}<option value="{{ value }}" {% if active_metric_display.tile_style == value %}selected{% endif %}>{{ t(label) }}</option>{% endfor %}</select></label>
+                      </div>
+                      <p class="metric-loading" data-metric-display-status role="status"></p>
+                      <p class="metric-order-hint" id="metricOrderHint" hidden>{{ t('Drag the handles or use the arrow keys to reorder tiles.') }}</p>
+                      <div class="metric-order-announcement" data-metric-order-announcement role="status"></div>
+                      <div class="metric-style-grid">
+                        {% for metric in metric_display_options %}
+                          {% set default_style = 'gauge' if metric.key == 'rain_total' else 'graph24hr' %}
+                          {% set style = active_metric_display.styles.get(metric.key, default_style) %}
+                          <div class="field metric-style-field" data-metric-order-key="{{ metric.key }}" hidden>
+                            <div class="metric-style-heading">
+                              <label for="metric-style-{{ metric.key }}">{{ t(metric.label) }}</label>
+                              <button type="button" class="metric-order-handle" aria-label="{{ t('Move {metric}', metric=t(metric.label)) }}" aria-describedby="metricOrderHint" disabled>
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18M3 12h18M9 6l3-3 3 3m-6 12 3 3 3-3M6 9l-3 3 3 3m12-6 3 3-3 3"/></svg>
+                              </button>
+                            </div>
+                            <select id="metric-style-{{ metric.key }}" data-metric-style-key="{{ metric.key }}">
+                              {% for value, label in [('graph24hr', '24Hr Graph'), ('graph6hr', '6Hr Graph'), ('gauge', 'Gauge')] %}
+                                <option value="{{ value }}"{% if style == value %} selected{% endif %}>{{ t(label) }}</option>
+                              {% endfor %}
+                            </select>
+                          </div>
+                        {% endfor %}
+                      </div>
+                    </div>
                   </details>
                   <details class="appearance-section">
                     <summary><span><strong>{{ t('Metrics') }}</strong><small>{{ t('Set one consistent measurement system.') }}</small></span></summary>

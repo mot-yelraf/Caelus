@@ -308,6 +308,8 @@ def build_24_hour_metric_cards(
     unit_system: str = "imperial",
     pressure_unit: str = "hpa",
     observed_at: datetime | None = None,
+    *,
+    metric_order: Iterable[str] = (),
 ) -> list[dict[str, Any]]:
     """Return stored metric cards and outdoor VPD derived from paired readings."""
     readings = list(rows)
@@ -391,7 +393,8 @@ def build_24_hour_metric_cards(
             "stats_by_hours": wind_speed_card["stats_by_hours"],
             "series": _sample_series(paired_wind_series, value_key="speed"),
         }
+    default_order = (spec.key for spec in metric_display_options())
     display_positions = {
-        spec.key: index for index, spec in enumerate(metric_display_options())
+        key: index for index, key in enumerate(dict.fromkeys((*metric_order, *default_order)))
     }
     return sorted(cards, key=lambda card: display_positions[card["key"]])

@@ -3,6 +3,7 @@ import json
 import logging
 import secrets
 import subprocess
+from contextlib import nullcontext
 from dataclasses import asdict, fields, replace
 from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
@@ -15,7 +16,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Resp
 
 from caelus import __version__
 from caelus.acurite_models import CONSOLE_PROFILES, console_profile
-from caelus.announcements import WEEKDAYS, announcement_locale, station_metric_options
+from caelus.announcements import STATION_KEYS, WEEKDAYS, announcement_locale, station_metric_options
 from caelus.wmr100 import MODELS as WMR100_MODELS
 from caelus.davis import BAUD_RATES as DAVIS_BAUD_RATES
 from caelus.astronomy import astronomy_context
@@ -223,6 +224,10 @@ def register_routes(app: FastAPI) -> None:
                 "station": (await ecowitt_status(request)).get("station", {}),
                 "active_station": runtime.key,
                 "active_station_name": runtime.name,
+                "metric_station_key": runtime.key or settings.weather_adapter,
+                "station_metric_display": {
+                    key: settings.metric_display_for(key) for key in STATION_KEYS
+                },
                 "station_interval": runtime.poller.settings.poll_interval_seconds if hasattr(runtime.poller, "settings") else settings.poll_interval_seconds,
                 "acurite_profiles": CONSOLE_PROFILES,
                 "wmr100_models": WMR100_MODELS,
@@ -363,6 +368,8 @@ def register_routes(app: FastAPI) -> None:
         unit_system: str | None = Form(None),
         metric_tile_style: str | None = Form(None),
         metric_display_styles: str | None = Form(None),
+        metric_tile_order: str | None = Form(None),
+        station_metric_display: str | None = Form(None),
         retention_days: int | None = Form(None),
         auto_archive: bool | None = Form(None),
         archive_destination: str | None = Form(None),
@@ -381,6 +388,8 @@ def register_routes(app: FastAPI) -> None:
 
         settings: AppSettings = app.state.settings
         candidate = replace(settings)
+        metric_order_updates = {}
+        station_metric_updates = {}
         try:
             if settings_pane in {"all", "station"}:
                 candidate.gateway_url = validate_gateway_url(gateway_url or candidate.gateway_url)
@@ -459,6 +468,14 @@ def register_routes(app: FastAPI) -> None:
                     candidate.metric_display_styles = AppSettings._validate_value(
                         "metric_display_styles", json.loads(metric_display_styles)
                     )
+                if metric_tile_order is not None:
+                    metric_order_updates = AppSettings._validate_value(
+                        "metric_tile_order", json.loads(metric_tile_order)
+                    )
+                if station_metric_display is not None:
+                    station_metric_updates = AppSettings._validate_value(
+                        "station_metric_display", json.loads(station_metric_display)
+                    )
             if settings_pane in {"all", "data", "data-map"}:
                 next_export = export_format or candidate.export_format
                 if next_export not in ALLOWED_EXPORT_FORMATS:
@@ -500,9 +517,15 @@ def register_routes(app: FastAPI) -> None:
 
         changes = {item.name: getattr(candidate, item.name) for item in fields(AppSettings)
                    if getattr(settings, item.name) != getattr(candidate, item.name)}
-        await asyncio.to_thread(
-            save_settings_changes, settings, changes, getattr(app.state, "station_lock", None)
-        )
+        def persist_changes():
+            with getattr(app.state, "station_lock", None) or nullcontext():
+                if metric_order_updates:
+                    changes["metric_tile_order"] = settings.metric_tile_order | metric_order_updates
+                if station_metric_updates:
+                    changes["station_metric_display"] = settings.updated_metric_display(station_metric_updates)
+                save_settings_changes(settings, changes)
+
+        await asyncio.to_thread(persist_changes)
         scheduler = getattr(app.state, "announcement_scheduler", None)
         if scheduler is not None and changes.keys() & {
             "announcements", "announcement_voice", "timezone", "latitude", "longitude",
@@ -790,8 +813,9 @@ def register_routes(app: FastAPI) -> None:
     async def get_24_hour_metrics(request: Request) -> Dict[str, Any]:
         """Return the selected station's metric series and statistics for the last day."""
         observed_at = datetime.now(timezone.utc)
+        runtime = station_runtime(request)
         rows = await asyncio.to_thread(
-            station_runtime(request).data_logger.get_readings_since,
+            runtime.data_logger.get_readings_since,
             observed_at - timedelta(hours=24),
         )
         return {
@@ -803,6 +827,9 @@ def register_routes(app: FastAPI) -> None:
                 app.state.settings.unit_system,
                 app.state.settings.pressure_unit,
                 observed_at,
+                metric_order=app.state.settings.metric_display_for(
+                    runtime.key or app.state.settings.weather_adapter
+                )["order"],
             ),
         }
 

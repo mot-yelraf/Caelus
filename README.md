@@ -110,11 +110,14 @@ For illustrated setup and operating instructions, see the
 - Full-width Windy map that defaults to radar and remains interaction-locked
   until deliberately activated, so page scrolling is not captured accidentally.
   Configure its embed URL under **Settings → Appearance → Map**.
-- Responsive 24-hour cards for every valid stored Ecowitt metric, with local
+- Responsive 24-hour cards for every valid stored metric from the active station, with local
   three-hour graph ticks and complete-window minimum, average, and maximum stats
-- Appearance settings are ordered Metrics, Display Style, Theme, and Metric Tile
-  Style. Choose Theme (the existing scene finish), Chrome, Brass, or Brass + Mahogany
-  for all metric cards, independently of graph/gauge selection. Metal gauges use
+- Under **Settings → Appearance → Metric Display**, select an enabled station to
+  see the metrics it recorded in the last 24 hours. Drag tiles into the dashboard
+  order you want for that station, then choose **Save Appearance**. Set the
+  initial graph or gauge view for individual metrics or for the whole list.
+  Choose Theme, Chrome, Brass, or Brass + Mahogany for that station’s metric
+  cards. Metal gauges use
   centered circular bezels at the same height as graph areas. Both Wind Rose
   windows also use circular bezels; other graphs keep rectangular frames. Menu
   sections start collapsed and keep their open/closed state across settings saves.
