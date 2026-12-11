@@ -263,20 +263,26 @@ Forecast requests send the saved latitude and longitude to the selected provider
 
 ### Appearance
 
-![Settings menu with Appearance selected above Data, Forecast, Location, and Station. The Appearance pane shows Display Style, Language & Region, Map, Metric Tile Style, Metrics, and Theme.](screenshots/settings-appearance.png)
+Expand an Appearance section to change its settings.
 
-Expand any of the six Appearance sections to change its settings.
-
-- **Display Style** sets the initial graph or gauge view for all metric cards or for individual cards.
 - **Language & Region** uses US English or follows the browser’s language and region.
 - **Map** sets the Windy embed URL. Use `https://embed.windy.com/embed2.html`.
   Caelus adds the saved station coordinates and marker to the displayed map.
-- **Metric Tile Style** sets the finish for all metric tiles.
+- **Metric Display** lists enabled stations and shows the selected station’s
+  metrics with valid readings in the last 24 hours. Drag a metric’s handle onto
+  another tile, or focus the handle and use the arrow keys. **Save Appearance**
+  saves the order for that station. The dashboard shows the first four available
+  tiles in that order before you expand the grid. Use **All metrics** to set the
+  starting graph or gauge view for the displayed list, or set each metric
+  individually. **Metric Tile Style** sets the finish for the selected station.
+  Each station saves its own tile order, tile finish, and graph or gauge choices.
 - **Metrics** switches between Imperial (`°F`, mph, inHg, inches) and Metric (`°C`, km/h, hPa, millimetres).
 - **Theme** previews Mountain Garden, Sunny Beach, Forest River, Desert Bloom, or a custom image theme as soon as you select it.
 
 Select **Save Appearance** to apply your changes. Caelus stores weather history
 in its original units regardless of the display settings.
+
+![Metric Display settings with an enabled station selected, bulk display and tile style selectors, and four-way handles for reordering metric tiles](screenshots/settings-appearance-metric-display.png)
 
 #### Create a Custom Theme
 
@@ -284,7 +290,7 @@ Select **Custom Theme** at the bottom of the expanded Theme section to open the 
 
 ![Expanded Theme section showing the Custom Theme button](screenshots/settings-appearance-custom-themes.png)
 
-![Create Custom Theme dialog](screenshots/custom-theme-dialog.png)
+![Create Custom Theme dialog showing the My Garden collection, a Greenhouse image preview, and the Pale Sage palette](screenshots/custom-theme-dialog.png)
 
 1. Enter a collection name, such as **My Garden**.
 2. Choose an image, give it a display name, and select a palette. The palette controls the preview accents and is limited to Caelus's tested, readable choices.
@@ -372,7 +378,10 @@ The **Lunar Calendar** tile sits to the right of the Windy map on wide screens. 
 
 ### 24-Hour Sensor Metrics
 
-The **24-hour sensor metrics** section shows every metric that has valid stored data. The first four cards are visible initially. Select the triangle beside the section title to reveal or hide the remaining metrics.
+The **24-hour sensor metrics** heading identifies the active station. The section
+shows every metric with valid stored data for that station. The first four cards
+are visible initially. Select the triangle beside the heading to reveal or hide
+the remaining metrics.
 
 Each card includes the current value and the minimum, average, and maximum calculated from the complete 24-hour window. Minimum and maximum timestamps use the configured local timezone.
 
@@ -381,7 +390,8 @@ and relative humidity recorded together. It uses the Sensorius saturation-pressu
 formula: `VPD = 0.61078 × 10^(7.5 × T / (237.3 + T)) × (1 − RH/100)`,
 where `T` is in °C. Values remain in kPa with either display unit system. Missing
 or invalid inputs are skipped. The card supports both history graphs and a gauge,
-and appears in Display Style settings and the full-screen graph selector.
+and appears in Metric Display settings when the station has paired readings in
+the last 24 hours. It is also listed in the full-screen graph selector.
 Its Sensorius color boundaries are 0.4, 0.8, 1.2, and 1.6 kPa; the gauge spans
 0–5 kPa. Calculated readings above 5 kPa remain available in history graphs and
 statistics, while the gauge needle stops at its upper limit.
@@ -397,7 +407,7 @@ use blue, green, yellow, and red bands; relative humidity uses dry-to-wet bands.
 Pressure uses light blue, while rain keeps its graduated blue bands. Thresholds
 convert with the selected units. Graph traces and dashed averages are white.
 
-Select a metric card to cycle its current view. To make the starting style persistent, use **Settings > Appearance > Display Style**.
+Select a metric card to cycle its current view. To set the starting style, use **Settings > Appearance > Metric Display**.
 
 ![Four-column sensor metric row](screenshots/dashboard-metrics.png)
 

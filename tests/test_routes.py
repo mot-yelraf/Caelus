@@ -1,4 +1,5 @@
 import io
+import json
 import logging
 import re
 from datetime import datetime, timezone
@@ -654,6 +655,102 @@ def test_vpd_is_available_in_metric_routes_and_display_controls() -> None:
     assert 'data-metric-style-key="vpd"' in dashboard
 
 
+def test_saved_metric_tile_order_is_station_specific_and_skips_unavailable_tiles(tmp_path, monkeypatch):
+    from caelus.stations import StationRuntime
+
+    monkeypatch.setattr(AppSettings, "settings_path", tmp_path / "settings.json")
+    app = make_app()
+    loggers = {key: FakeDataLogger() for key in ("ecowitt", "acurite_usb")}
+    for logger in loggers.values():
+        logger.get_readings_since = lambda _cutoff: [{
+            "timestamp": "2026-12-11T13:00:00", "temperature": 50, "wind_dir": 0, "wind_speed": 3,
+        }]
+    app.state.stations = {
+        key: StationRuntime(key, key, None, logger, app.state.poller)
+        for key, logger in loggers.items()
+    }
+    client = TestClient(app)
+
+    def save(order):
+        return client.post("/settings", data={
+            "settings_pane": "appearance", "csrf_token": "test-token",
+            "metric_tile_order": json.dumps(order),
+        })
+
+    ecowitt_order = ["uv", "wind_speed", "temperature"]
+    assert save({"ecowitt": ecowitt_order}).status_code == 200
+    assert save({"acurite_usb": ["wind_dir"]}).status_code == 200
+    assert save({"ecowitt": ["temperature", "temperature"]}).status_code == 422
+    assert save({"unknown": ["temperature"]}).status_code == 422
+    assert save({"ecowitt": ["unknown"]}).status_code == 422
+    app.state.settings = AppSettings.load()
+    assert app.state.settings.metric_tile_order == {"ecowitt": ecowitt_order, "acurite_usb": ["wind_dir"]}
+    for key, expected in (
+        ("ecowitt", ["wind_speed", "temperature", "wind_dir"]),
+        ("acurite_usb", ["wind_dir", "temperature", "wind_speed"]),
+    ):
+        response = client.get("/api/metrics/24h", params={"station": key})
+        assert [card["key"] for card in response.json()["metrics"]] == expected
+
+
+def test_station_metric_display_uses_legacy_defaults_and_merges_individual_preferences(tmp_path, monkeypatch):
+    from caelus.stations import StationRuntime
+
+    monkeypatch.setattr(AppSettings, "settings_path", tmp_path / "settings.json")
+    AppSettings(
+        metric_tile_style="chrome",
+        metric_display_styles={"temperature": "gauge", "humidity": "graph6hr"},
+        metric_tile_order={"ecowitt": ["pressure", "temperature"]},
+    ).save()
+    app = make_app()
+    app.state.settings = AppSettings.load()
+    app.state.stations = {
+        key: StationRuntime(key, name, None, app.state.data_logger, app.state.poller)
+        for key, name in (("ecowitt", "Ecowitt"), ("acurite_usb", "AcuRite"))
+    }
+    app.state.data_logger.get_readings_since = lambda _cutoff: [{
+        "timestamp": "2026-12-11T13:00:00", "temperature": 50, "pressure": 30.1,
+    }]
+    client = TestClient(app)
+
+    def save(display, pane="appearance"):
+        return client.post("/settings", data={
+            "settings_pane": pane,
+            "csrf_token": "test-token",
+            "station_metric_display": json.dumps(display),
+        })
+
+    assert app.state.settings.metric_display_for("acurite_usb") == {
+        "tile_style": "chrome", "styles": {"temperature": "gauge", "humidity": "graph6hr"}, "order": [],
+    }
+    assert save({
+        "ecowitt": {"tile_style": "theme", "styles": {"temperature": "graph6hr"}, "order": []},
+        "acurite_usb": {"tile_style": "brass", "styles": {"temperature": "graph24hr"}, "order": ["pressure"]},
+    }).status_code == 200
+    assert save({"ecowitt": {"styles": {"pressure": "gauge"}}}).status_code == 200
+    assert save({"ecowitt": {"styles": {"temperature": "graph24hr"}}}, pane="forecast").status_code == 200
+    assert save({"ecowitt": {"tile_style": "chrome"}, "acurite_usb": {"styles": {"pressure": "dial"}}}).status_code == 422
+    app.state.settings = AppSettings.load()
+    assert app.state.settings.metric_display_for("ecowitt") == {
+        "tile_style": "theme",
+        "styles": {"temperature": "graph6hr", "humidity": "graph6hr", "pressure": "gauge"},
+        "order": [],
+    }
+    assert app.state.settings.metric_display_for("acurite_usb") == {
+        "tile_style": "brass", "styles": {"temperature": "graph24hr", "humidity": "graph6hr"},
+        "order": ["pressure"],
+    }
+    for key, name, finish, order in (
+        ("ecowitt", "Ecowitt", "theme", ["temperature", "pressure"]),
+        ("acurite_usb", "AcuRite", "brass", ["pressure", "temperature"]),
+    ):
+        html = client.get("/", params={"station": key}).text
+        assert f"{name} · 24-hour sensor metrics" in html
+        assert f'data-metric-tile-style="{finish}"' in html
+        response = client.get("/api/metrics/24h", params={"station": key})
+        assert [card["key"] for card in response.json()["metrics"]] == order
+
+
 def test_ecowitt_discovery_save_status_and_disable_routes(tmp_path, monkeypatch) -> None:
     class FakeGateway:
         def __init__(self, settings):
@@ -866,18 +963,20 @@ def test_metric_display_style_settings_contract() -> None:
     assert ">6Hr Graph</option>" in response.text
     assert ">Gauge</option>" in response.text
     assert ".metric-style-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr))" in css
-    assert ".metric-style-bulk { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr))" in css
-    assert response.text.count('class="appearance-section"') == 6
+    assert ".metric-style-bulk { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr))" in css
+    assert response.text.count('class="appearance-section"') == 5
     assert "<strong>Theme</strong>" in response.text
     assert "<strong>Metrics</strong>" in response.text
     headings = re.findall(
-        r'<details class="appearance-section">\s*<summary>(?:<span>)?<strong>([^<]+)</strong>',
+        r'<details class="appearance-section"[^>]*>\s*<summary>(?:<span>)?<strong>([^<]+)</strong>',
         response.text,
     )
-    assert headings == ["Display Style", "Language &amp; Region", "Map", "Metric Tile Style", "Metrics", "Theme"]
+    assert headings == ["Language &amp; Region", "Map", "Metric Display", "Metrics", "Theme"]
+    controls = ("data-metric-display-station", "data-all-metric-styles", "data-metric-tile-style-selector")
+    positions = [response.text.index(control) for control in controls]
+    assert positions == sorted(positions)
     for label in ("Theme", "Chrome", "Brass", "Brass + Mahogany"):
         assert f">{label}</option>" in response.text
-    assert "<strong>Display Style</strong>" in response.text
     assert 'data-save-pane="appearance"' in response.text
     assert ".appearance-pane-scroll" in css
     assert '.appearance-section > summary::before { content: "▶";' in css
@@ -910,7 +1009,7 @@ def test_primary_metric_display_style_defaults() -> None:
     script = (root / "static" / "dashboard.js").read_text(encoding="utf-8")
 
     assert '<span>Outdoor relative humidity</span>' in response.text
-    assert "metric.key === \"rain_total\" ? \"gauge\" : \"graph24hr\"" in script
+    assert 'preferences.styles[key] ?? (key === "rain_total" ? "gauge" : "graph24hr")' in script
     primary_positions = [
         response.text.index(f'data-metric-style-key="{key}"')
         for key in ("temperature", "humidity", "wind_dir", "rain_total")

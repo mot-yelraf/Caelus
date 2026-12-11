@@ -118,6 +118,8 @@ class AppSettings:
     pressure_unit: str = "auto"
     metric_tile_style: str = "theme"
     metric_display_styles: dict[str, str] = field(default_factory=dict)
+    metric_tile_order: dict[str, list[str]] = field(default_factory=dict)
+    station_metric_display: dict[str, dict[str, Any]] = field(default_factory=dict)
     retention_days: int = 366
     auto_archive: bool = False
     archive_timezone: str = ""
@@ -132,6 +134,25 @@ class AppSettings:
     def archive_destination(self) -> str:
         """Return the copy destination, including for older SFTP settings."""
         return self.archive_destination_mode or ("sftp" if self.archive_sftp_enabled else "local")
+
+    def metric_display_for(self, station: str) -> dict[str, Any]:
+        """Resolve station preferences using the previous display settings as defaults."""
+        overrides = self.station_metric_display.get(station, {})
+        return {
+            "tile_style": overrides.get("tile_style", self.metric_tile_style),
+            "styles": self.metric_display_styles | overrides.get("styles", {}),
+            "order": overrides.get("order", self.metric_tile_order.get(station, [])),
+        }
+
+    def updated_metric_display(self, updates: dict[str, dict[str, Any]]) -> dict[str, dict[str, Any]]:
+        """Merge validated station and metric changes with the live preferences."""
+        result = self.station_metric_display.copy()
+        for station, patch in updates.items():
+            previous = result.get(station, {})
+            result[station] = previous | patch
+            if "styles" in patch:
+                result[station]["styles"] = previous.get("styles", {}) | patch["styles"]
+        return result
 
     @classmethod
     def load(cls, theme_manager: Any | None = None) -> "AppSettings":
@@ -244,10 +265,47 @@ class AppSettings:
                 raise TypeError("must be an object")
             result = {}
             for metric, style in value.items():
-                if not isinstance(metric, str) or style not in ALLOWED_METRIC_DISPLAY_STYLES:
+                if not isinstance(metric, str) or not isinstance(style, str) or style not in ALLOWED_METRIC_DISPLAY_STYLES:
                     raise ValueError("unsupported metric display style")
                 result[metric] = style
             return result
+        if name == "metric_tile_order":
+            from caelus.announcements import STATION_KEYS
+            from caelus.metrics import WEATHER_METRICS
+
+            if not isinstance(value, dict):
+                raise TypeError("Metric tile order must be an object.")
+            supported = {metric.key for metric in WEATHER_METRICS}
+            for station, keys in value.items():
+                if (
+                    station not in STATION_KEYS
+                    or not isinstance(keys, list)
+                    or any(not isinstance(key, str) or key not in supported for key in keys)
+                    or len(set(keys)) != len(keys)
+                ):
+                    raise ValueError("Choose a valid metric tile order for each station.")
+            return value
+        if name == "station_metric_display":
+            from caelus.announcements import STATION_KEYS
+            from caelus.metrics import WEATHER_METRICS
+
+            if not isinstance(value, dict):
+                raise TypeError("Station metric display preferences must be an object.")
+            supported = {metric.key for metric in WEATHER_METRICS}
+            for station, preferences in value.items():
+                if station not in STATION_KEYS or not isinstance(preferences, dict):
+                    raise ValueError("Choose a supported station for Metric Display.")
+                if preferences.keys() - {"tile_style", "styles", "order"}:
+                    raise ValueError("Unsupported station metric display preference.")
+                if "tile_style" in preferences:
+                    AppSettings._validate_value("metric_tile_style", preferences["tile_style"])
+                if "styles" in preferences:
+                    styles = AppSettings._validate_value("metric_display_styles", preferences["styles"])
+                    if styles.keys() - supported:
+                        raise ValueError("Choose supported station metrics.")
+                if "order" in preferences:
+                    AppSettings._validate_value("metric_tile_order", {station: preferences["order"]})
+            return value
         if name == "export_format":
             if value not in ALLOWED_EXPORT_FORMATS:
                 raise ValueError("unsupported export format")
