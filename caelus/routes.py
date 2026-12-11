@@ -196,6 +196,7 @@ def register_routes(app: FastAPI) -> None:
             else {"ok": False, "provider": settings.forecast_provider, "hours": []}
         )
         moon = await asyncio.to_thread(astronomy_context, settings)
+        dashboard_date = datetime.fromisoformat(moon["updated_at"]).astimezone(ZoneInfo(settings.timezone)).date()
         manager = theme_manager()
         custom_theme_styles = {
             image["selection"]: manager.style_attribute(
@@ -227,7 +228,14 @@ def register_routes(app: FastAPI) -> None:
                 "wmr100_models": WMR100_MODELS,
                 "davis_baud_rates": DAVIS_BAUD_RATES,
                 "acurite_profile": console_profile(settings.acurite_model),
-                "available_stations": [{"key": item.key, "name": item.name} for item in getattr(app.state, "stations", {}).values()],
+                "available_stations": [
+                    {
+                        "key": item.key,
+                        "name": item.name,
+                        "enabled": item.adapter is not None and item.adapter.status().get("enabled", False),
+                    }
+                    for item in getattr(app.state, "stations", {}).values()
+                ],
                 "latest_observation_time": locale.timestamp(
                     latest.get("timestamp", ""),
                     locale.translate(format_observation_time(latest.get("timestamp"), settings.timezone)),
@@ -238,6 +246,7 @@ def register_routes(app: FastAPI) -> None:
                 ),
                 "csrf_token": app.state.csrf_token,
                 "moon": moon,
+                "dashboard_date": dashboard_date,
                 "forecast": forecast,
                 "decisions": build_decisions(forecast),
                 "display_units": {
@@ -747,8 +756,14 @@ def register_routes(app: FastAPI) -> None:
         return JSONResponse({"ok": True, "enabled": False})
 
     @app.get("/api/astronomy")
-    async def get_astronomy() -> Dict[str, Any]:
-        return await asyncio.to_thread(astronomy_context, app.state.settings)
+    async def get_astronomy(request: Request, response: Response) -> Dict[str, Any]:
+        """Return the live astronomy data and the viewer's calendar date label."""
+        settings: AppSettings = app.state.settings
+        moon = await asyncio.to_thread(astronomy_context, settings)
+        calendar_date = datetime.fromisoformat(moon["updated_at"]).astimezone(ZoneInfo(settings.timezone)).date()
+        locale = resolve_display_locale(settings.language_mode, request.headers.get("accept-language", ""))
+        response.headers["Vary"] = "Accept-Language"
+        return {**moon, "calendar_date": calendar_date.isoformat(), "calendar_date_label": locale.heading_date(calendar_date)}
 
     @app.get("/api/readings/current")
     async def get_current_reading(request: Request) -> Dict[str, Any]:

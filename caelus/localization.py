@@ -9,7 +9,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from babel import Locale, UnknownLocaleError
-from babel.dates import format_datetime, format_skeleton, format_time
+from babel.dates import format_date, format_datetime, format_skeleton, format_time
 from babel.numbers import format_decimal
 
 DEFAULT_LOCALE = "en-US"
@@ -102,6 +102,15 @@ class DisplayLocale:
             return fallback
         locale = _format_locale(self.region)
         return _display_digits(format_skeleton(skeleton, day, locale=locale), locale)
+
+    def heading_date(self, day: date, *, weekday: bool = False) -> str:
+        """Format a full calendar date for the dashboard headings."""
+        locale = _format_locale(self.region)
+        if self.region == DEFAULT_LOCALE:
+            pattern = "EEEE, MMMM d y" if weekday else "MMMM d y"
+        else:
+            pattern = "full" if weekday else "long"
+        return _display_digits(format_date(day, pattern, locale=locale), locale)
 
     def clock(self, value: str, fallback: str) -> str:
         """Format a station-local clock value using the selected hour cycle."""

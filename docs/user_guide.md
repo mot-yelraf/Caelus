@@ -23,7 +23,7 @@ The top of the dashboard shows the station name, the time of the last stored obs
 
 ## Station selection
 
-The station selector chooses **Ecowitt**, **AcuRite**, **Oregon Scientific**, or **Davis Vantage Vue**. Each station has separate current readings, graphs, and exports.
+The station selector lists **Ecowitt**, **AcuRite**, **Oregon Scientific**, and **Davis Vantage Vue**. Enable a station in **Settings → Station** to select it. Each station has separate current readings, graphs, and exports. If you disable the station you are viewing, its saved readings stay visible until you choose another station.
 Connections may run simultaneously. Location, forecast, appearance, and
 retention settings are shared. Each browser tab keeps its station in the URL.
 
@@ -319,7 +319,7 @@ In **Weekly Archive Destination**, choose **Local only**, **Synced folder**, or 
 
 ## Dashboard Overview
 
-On a wide screen, the first row contains **Current readings**, **Today’s forecast**, and **Sunlight today**. The next row places **Regional radar** on the left and **Lunar Calendar** on the right in equal-width tiles. Together they span the same width as the four-column **24-hour sensor metrics** rows below. Narrow screens stack the tiles vertically.
+On a wide screen, the first row contains **Current readings**, **Today’s forecast**, and **Sunlight today**. The next row places the **Windy** map on the left and **Lunar Calendar** on the right in equal-width tiles. Together they span the same width as the four-column **24-hour sensor metrics** rows below. Narrow screens stack the tiles vertically.
 
 Exports are available under **Settings > Data > Download Data**.
 
@@ -360,7 +360,7 @@ The Windy map is centered on the saved station coordinates and starts with its i
 
 1. Select **Click to interact with map** before panning, zooming, or opening a Windy forecast.
 2. Move the pointer away from the map or press Escape to restore the scroll guard.
-3. Select **Close forecast** above the map to close an open Windy forecast panel and return to the station-centered radar view.
+3. Select **Reload** above the map to return to the station-centered view and close any open Windy forecast panel.
 
 Windy is a separate cross-origin service. Caelus cannot directly operate the controls inside its forecast panel.
 
@@ -368,7 +368,7 @@ Windy is a separate cross-origin service. Caelus cannot directly operate the con
 
 The **Lunar Calendar** tile sits to the right of the Windy map on wide screens. The live Moon appears above two groups showing the four previous and four upcoming phases. The live disk is calculated for the saved observer location: illumination, lunar age, altitude, bright-limb direction, and lunar-surface rotation reflect the local sky instead of a fixed phase icon. Choose **Local** for that observer-local view or **Ref** for a conventional upright phase diagram. The Sun and Moon rows share a sunrise-to-next-sunrise scale, placing sunset, moonrise, and moonset in chronological context.
 
-![Regional radar on the left and Lunar Calendar on the right](screenshots/dashboard-map-moon.png)
+![Windy map on the left and Lunar Calendar on the right](screenshots/dashboard-map-moon.png)
 
 ### 24-Hour Sensor Metrics
 
@@ -436,7 +436,7 @@ Connect the phone to that LAN's Wi-Fi, then open Caelus in its browser or from t
 - **Tap the Caelus icon or title** to reload the dashboard. Use this to pick up a location, forecast source, or other setting changed on another device, without closing or restarting the web app. Readings also refresh automatically while the dashboard is active.
 - **Tap the Graph glyph** to the left of the title to open Caelus Graphum. Choose a time range and up to four metrics; tap **X** to return to the dashboard.
 - **Tap a sensor card** to cycle its graph or gauge view. Use the triangle beside **24-hour sensor metrics** to show or hide additional cards.
-- **Tap Click to interact with map** before panning or zooming Windy. Use **Close forecast** above the map to reset an open Windy forecast panel.
+- **Tap Click to interact with map** before panning or zooming Windy. Use **Reload** above the map to return to the station-centered view.
 
 ### Mobile Settings
 
