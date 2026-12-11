@@ -118,7 +118,7 @@
             <div class="forecast-summary">
               <img class="forecast-main-icon forecast-glyph"{% if current_forecast %} src="/static/weather-glyphs/{{ current_forecast.icon_key }}.svg?v={{ version }}" alt="{{ t(current_forecast.condition) }}"{% else %} alt="" hidden{% endif %} width="42" height="42" />
               <div class="forecast-summary-content">
-                <p class="forecast-range-label">{{ t('Forecast from Midnight') }}</p>
+                <p class="forecast-range-label">{{ t('Forecast from Now thru Midnight') }}</p>
                 <div class="forecast-ranges">
                   <span><strong>{{ locale.number(forecast.low_c if metric_display else forecast.low_f) }}{{ temperature_unit }}–{{ locale.number(forecast.high_c if metric_display else forecast.high_f) }}{{ temperature_unit }}</strong>{{ t('Temperature') }}</span>
                   <span><strong>{% if forecast.get('humidity_low') is not none and forecast.get('humidity_high') is not none %}{{ locale.number(forecast.humidity_low) }}–{{ locale.number(forecast.humidity_high) }}%{% else %}—{% endif %}</strong>{{ t('RH') }}</span>

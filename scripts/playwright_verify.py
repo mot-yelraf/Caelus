@@ -118,7 +118,7 @@ def verify_dashboard(page: Page, base_url: str) -> None:
     expect(page.locator(".forecast-main-icon")).to_have_attribute("src", re.compile(r"/sunny\.svg\?"))
     expect(page.locator(".forecast-synopsis")).to_contain_text("NWS · original units")
     range_label = page.locator(".forecast-range-label:has(+ .forecast-ranges)")
-    expect(range_label).to_have_text("Forecast from Midnight")
+    expect(range_label).to_have_text("Forecast from Now thru Midnight")
     expect(range_label).to_have_css("font-weight", "700")
     expect(page.locator(".forecast-history-label")).to_have_text("Historical Min, Max, Avg 1991–2026 for 18-Sep")
     expect(page.locator(".forecast-history-label")).to_have_css("font-weight", "700")

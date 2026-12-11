@@ -1,4 +1,4 @@
-![Caelus dashboard overview](screenshots/dashboard-overview.png)
+![Caelus dashboard showing the station status dot, expand control, and tile arrangement shortcut above the first row of sensor metrics](screenshots/dashboard-overview.png)
 
 # Caelus User Guide
 
@@ -6,7 +6,7 @@ Caelus is a local weather dashboard and history service for Ecowitt LAN gateways
 
 This guide is for day-to-day users. You do not need to understand Python, FastAPI, or SQLite to operate Caelus.
 
-The dashboard overview screenshot was updated from a running Caelus station on October 25, 2026, and includes Feels Like, Wind Chill, and the compact forecast labels. The full-dashboard screenshot was captured on October 19, 2026, before those additions. Other dashboard screenshots were updated on September 30, 2026. The desktop and mobile Settings screenshots were refreshed on December 8, 2026. The Ecowitt, AcuRite, Oregon Scientific, and Davis connection detail screenshots were updated on November 19, 2026. Both sets use controlled example data. Enter your own coordinates and gateway address during setup. Your location, readings, gateway model, forecast, lunar view, and available metrics will differ.
+The dashboard overview screenshot was refreshed on December 11, 2026, using a simulated Ecowitt station. The full-dashboard screenshot was captured on October 19, 2026. Other dashboard screenshots were updated on September 30, 2026. The desktop and mobile Settings screenshots were refreshed on December 8, 2026. The Ecowitt, AcuRite, Oregon Scientific, and Davis connection detail screenshots were updated on November 19, 2026. Enter your own coordinates and gateway address during setup. Your location, readings, gateway model, forecast, lunar view, and available metrics will differ.
 
 ## Open Caelus
 
@@ -329,7 +329,7 @@ On a wide screen, the first row contains **Current readings**, **Today’s forec
 
 Exports are available under **Settings > Data > Download Data**.
 
-The overview at the start of this guide shows the first sensor row; additional sensor rows continue below. [View the full dashboard](screenshots/dashboard-full.png), which ends after Sensor Metrics without a Weather Archive tile.
+The overview at the start of this guide shows the sensor metrics collapsed to their first row. [View the full dashboard](screenshots/dashboard-full.png).
 
 ### Current Readings
 
@@ -346,7 +346,7 @@ Values are displayed in the unit system selected under **Settings > Appearance >
 
 ### Today’s Forecast
 
-The compact forecast card shows today’s condition, temperature, humidity and wind ranges, precipitation chance, historical comparisons, a forecast synopsis when available, up to 24 hourly samples, and six future daily summaries. Use the arrow at the right of the hourly row to page through later hours.
+The **Forecast from Now thru Midnight** summary shows the temperature, humidity, and wind ranges and the chance of precipitation for the rest of the day. The compact card also shows the current forecast condition, historical comparisons, a forecast synopsis when available, up to 24 hourly samples, and six future daily summaries. Use the arrow at the right of the hourly row to page through later hours.
 
 Hourly forecast samples include **FL** (Feels Like) and **WC** (Wind Chill), calculated from the provider’s predicted conditions. Daily cards show their minimum–maximum ranges; Wind Chill ranges include only periods where the calculation applies. A legend above the hourly row explains the abbreviations.
 
@@ -378,10 +378,18 @@ The **Lunar Calendar** tile sits to the right of the Windy map on wide screens. 
 
 ### 24-Hour Sensor Metrics
 
-The **24-hour sensor metrics** heading identifies the active station. The section
-shows every metric with valid stored data for that station. The first four cards
-are visible initially. Select the triangle beside the heading to reveal or hide
-the remaining metrics.
+The **24-hour sensor metrics** heading shows the active station’s name. Its
+controls run from left to right:
+
+- **Triangle**. Expand to show every metric with valid data for the station from
+  the past 24 hours. Collapse to show only the top row, which holds four tiles
+  on a wide screen and one on a phone. Caelus remembers the choice for each
+  station in your browser. The triangle appears when there is more than one row.
+- **Status dot**. Green means the station is online. Red means it is offline or
+  standing by. Hover over the dot to read its status.
+- **Four-arrow button**. To the right of the heading, this opens
+  **Settings → Appearance → Metric Display** for the active station. Drag the
+  reorder handles or use the arrow keys, then select **Save Appearance**.
 
 Each card includes the current value and the minimum, average, and maximum calculated from the complete 24-hour window. Minimum and maximum timestamps use the configured local timezone.
 
@@ -445,7 +453,7 @@ Connect the phone to that LAN's Wi-Fi, then open Caelus in its browser or from t
 - **Scroll vertically** to move through current readings, forecasts, sunlight, the map, the lunar calendar, and sensor metrics. The dashboard stacks its cards to fit a narrow screen.
 - **Tap the Caelus icon or title** to reload the dashboard. Use this to pick up a location, forecast source, or other setting changed on another device, without closing or restarting the web app. Readings also refresh automatically while the dashboard is active.
 - **Tap the Graph glyph** to the left of the title to open Caelus Graphum. Choose a time range and up to four metrics; tap **X** to return to the dashboard.
-- **Tap a sensor card** to cycle its graph or gauge view. Use the triangle beside **24-hour sensor metrics** to show or hide additional cards.
+- **Tap a sensor card** to cycle its graph or gauge view. Use the triangle to the left of the station status dot to switch between the top row and all metrics.
 - **Tap Click to interact with map** before panning or zooming Windy. Use **Reload** above the map to return to the station-centered view.
 
 ### Mobile Settings
