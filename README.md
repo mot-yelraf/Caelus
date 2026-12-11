@@ -111,9 +111,12 @@ For illustrated setup and operating instructions, see the
 - Full-width Windy map that defaults to radar and remains interaction-locked
   until deliberately activated, so page scrolling is not captured accidentally.
   Configure its embed URL under **Settings → Appearance → Map**.
-- Responsive 24-hour cards for every valid stored metric from the active station, with local
-  three-hour graph ticks and complete-window minimum, average, and maximum stats
-- Under **Settings → Appearance → Metric Display**, select an enabled station to
+- Responsive 24-hour cards for the active station, with local three-hour graph
+  ticks and complete-window minimum, average, and maximum stats. The green or
+  red dot beside the station name indicates its status. Use the chevron beside
+  the dot to switch between the first row and all metrics for that station.
+- The four-arrow button beside **24-hour sensor metrics** opens
+  **Settings → Appearance → Metric Display** for the active station. Select an enabled station to
   see the metrics it recorded in the last 24 hours. Drag tiles into the dashboard
   order you want for that station, then choose **Save Appearance**. Set the
   initial graph or gauge view for individual metrics or for the whole list.
