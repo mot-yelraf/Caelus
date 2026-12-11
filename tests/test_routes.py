@@ -1,6 +1,7 @@
 import io
 import logging
 import re
+from datetime import datetime, timezone
 from html import unescape
 from pathlib import Path
 from urllib.parse import urljoin
@@ -128,7 +129,7 @@ def test_dashboard_negotiates_spanish_and_falls_back_per_viewer() -> None:
     assert '<h2 id="settingsTitle">Configuración</h2>' in spanish.text
     assert 'Idioma y región' in spanish.text
     assert 'Abrir gráfica' in spanish.text
-    assert 'Pronóstico de hoy' in spanish.text
+    assert '<h2>Pronóstico para el ' in spanish.text
     assert '"region": "es-AR"' in spanish.text
     french = client.get("/", headers={"Accept-Language": "fr-FR, en-US;q=0.8"})
     assert french.headers["content-language"] == "fr-CA"
@@ -136,12 +137,12 @@ def test_dashboard_negotiates_spanish_and_falls_back_per_viewer() -> None:
     assert '<h2 id="settingsTitle">Paramètres</h2>' in french.text
     assert 'Langue et région' in french.text
     assert 'Ouvrir le graphique' in french.text
-    assert 'Prévisions du jour' in french.text
+    assert '<h2>Prévisions pour le ' in french.text
     assert '"region": "fr-FR"' in french.text
     unsupported = client.get("/", headers={"Accept-Language": "sv-SE, es-MX;q=0.8"})
     assert unsupported.headers["content-language"] == "en-US"
     assert '"region": "sv-SE"' in unsupported.text
-    assert 'Today’s forecast' in unsupported.text
+    assert '<h2>Forecast for ' in unsupported.text
     assert client.get("/").headers["content-language"] == "en-US"
 
 
@@ -294,10 +295,27 @@ def test_dashboard_renders_local_observation_time() -> None:
     response = TestClient(app).get("/")
 
     assert response.status_code == 200
+    footer = response.text.split('<footer class="readings-footer"', 1)[1].split('</footer>', 1)[0]
     assert (
-        '<time datetime="2026-08-12T06:35:15.584178-06:00">'
-        "Aug 12, 2026 · 6:35 AM</time>"
-    ) in response.text
+        '<span data-observation-status><time datetime="2026-08-12T06:35:15.584178-06:00">'
+        "Aug 12, 2026 · 6:35 AM</time></span>"
+    ) in footer
+
+
+def test_dashboard_dates_use_the_station_day_at_utc_midnight(monkeypatch) -> None:
+    app = make_app()
+    app.state.settings.timezone = "America/Denver"
+    instant = datetime(2026, 12, 12, 1, tzinfo=timezone.utc)
+    monkeypatch.setattr(routes_module, "astronomy_context", lambda _settings: moon_phase_context(instant))
+    client = TestClient(app)
+
+    response = client.get("/")
+    assert '<h2>Forecast for Friday, December 11 2026</h2>' in response.text
+    assert '<time id="lunarDate" datetime="2026-12-11">December 11 2026</time>' in response.text
+    assert "Personal weather station" not in response.text
+    astronomy = client.get("/api/astronomy").json()
+    assert astronomy["calendar_date"] == "2026-12-11"
+    assert astronomy["calendar_date_label"] == "December 11 2026"
 
 
 def test_current_reading_api_uses_configured_refresh_interval() -> None:
@@ -415,7 +433,7 @@ def test_dashboard_includes_scene_themes_settings_modal_and_lunar_cycle() -> Non
     for phase in ("New moon", "First quarter", "Last quarter"):
         assert phase in response.text
     assert any(name in unescape(response.text) for name in FULL_MOON_NAMES.values())
-    for heading in ("Current readings", "Today’s forecast", "Sunlight today", "Regional radar"):
+    for heading in ("Current readings", "Forecast for", "Sunlight today", "Weather in motion"):
         assert heading in response.text
     conditions_position = response.text.index('class="conditions-row"')
     sensor_position = response.text.index('class="weather-history"')
@@ -462,7 +480,8 @@ def test_dashboard_includes_scene_themes_settings_modal_and_lunar_cycle() -> Non
     assert "Created By Peace Hill Studios" not in response.text
     assert 'src="/static/peace-hill-studios-512.png"' in response.text
     assert 'class="modal-footer"' not in response.text
-    assert "data-reset-windy" in response.text
+    assert "data-reset-windy>Reload</button>" in response.text
+    assert "Regional radar" not in response.text
     assert "data-windy-map" in response.text
     assert "data-windy-interaction" in response.text
     assert "data-windy-guard" in response.text
@@ -560,7 +579,7 @@ def test_dashboard_pages_hourly_forecast_in_groups_of_eight() -> None:
     assert '12.8–26.7°C</strong>' in response.text
     assert '<small class="forecast-day-wind">Wind 3–14 km/h</small>' in response.text
     assert "Cached · provider unavailable" in response.text
-    assert "Clear early, partly cloudy late</h2>" in response.text
+    assert '<p class="forecast-headline">Clear early, partly cloudy late</p>' in response.text
     assert "Tonight (NWS · original units): Mostly clear." in response.text
     assert "<strong>0–70%</strong>RH" in response.text
     assert "<strong>0–14 km/h</strong>Wind" in response.text
@@ -917,7 +936,6 @@ def test_map_interaction_gate_and_metric_graph_contract() -> None:
     assert "function drawMetricGraph(" in script
     assert "const height = 230;" in script
     assert ".weather-metric-graph { display: block; width: 100%; height: 230px;" in css
-    assert ".site-header > .graph-trigger { grid-column: 1; justify-self: end; }" in css
     assert "const rollingStart = generatedTime - (hours * 60 * 60 * 1000)" in script
     assert "const start = Math.max(rollingStart, points[0].time)" in script
     assert "const end = latestTime > start ? latestTime : start + 1" in script
@@ -1193,7 +1211,7 @@ def test_weather_climate_endpoint_returns_snapshot_without_http_cache():
     assert TestClient(app).get('/api/weather-climate').json() == {'status': 'unavailable'}
 
 
-def test_station_selector_is_in_current_readings_footer():
+def test_station_selector_is_in_current_readings_heading():
     from caelus.stations import StationRuntime
 
     app = make_app()
@@ -1202,15 +1220,16 @@ def test_station_selector_is_in_current_readings_footer():
     }
     response = TestClient(app).get("/")
     footer = response.text.split('<footer class="readings-footer"', 1)[1].split('</footer>', 1)[0]
-    assert 'data-station-picker' in footer
-    assert 'value="ecowitt" selected' in footer
-    assert 'data-station-state' not in footer
+    heading = response.text.split('<div class="readings-heading">', 1)[1].split('</div>', 1)[0]
+    assert 'data-station-picker' in heading
+    assert 'value="ecowitt" selected' in heading
+    assert 'Right outside' not in heading
+    assert 'data-station-picker' not in footer
     assert response.text.count('data-station-picker') == 1
 
 
 def test_current_readings_footer_uses_runtime_station_health():
     from caelus.gateway import EcowittGateway
-    from datetime import datetime, timezone
     app = make_app()
     app.state.settings.gateway_enabled = True
     app.state.gateway = EcowittGateway(app.state.settings)
@@ -1221,12 +1240,11 @@ def test_current_readings_footer_uses_runtime_station_health():
     client = TestClient(app)
     response = client.get("/")
     assert 'data-battery-status="LOW"' in response.text
-    assert 'data-station-state-label>Station reporting' in response.text
+    assert 'data-station-state' not in response.text
     assert client.get("/api/ecowitt/status").json()["station"] == {"reporting": True, "battery_status": "LOW"}
     app.state.gateway.last_status["state"] = "offline"
     response = client.get("/")
     assert 'data-battery-status="UNKNOWN"' in response.text
-    assert 'data-station-state-label>Station offline' in response.text
     assert 'data-reading-field="temperature">0.0' in response.text
 
 

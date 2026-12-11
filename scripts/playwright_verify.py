@@ -92,11 +92,10 @@ def verify_dashboard(page: Page, base_url: str) -> None:
     assert response is not None and response.ok, "Dashboard did not return HTTP success"
     page.wait_for_selector("main.dashboard-shell")
     assert page.title() == "Caelus · Living Weather"
-    station_title = page.locator(".station-intro-heading")
-    megaphone = station_title.get_by_role("button", name="Play announcements")
+    megaphone = page.locator(".header-actions [data-play-announcements]")
     expect(megaphone).to_be_visible()
     expect(megaphone).to_be_disabled()
-    assert megaphone.bounding_box()["x"] > station_title.locator(".eyebrow").bounding_box()["x"]
+    expect(page.locator(".site-header")).not_to_contain_text("Personal weather station")
     assert page.locator(".pane-heading > span").count() == 0
     assert page.locator('link[rel="apple-touch-icon"]').get_attribute("sizes") == "180x180"
     icon_size = page.evaluate("""async () => {
@@ -107,17 +106,15 @@ def verify_dashboard(page: Page, base_url: str) -> None:
     }""")
     assert icon_size == [180, 180]
     assert page.locator('[data-reading-field="temperature"]').inner_text() == "72.5"
-    subtitle = page.locator(".station-subtitle")
-    expect(subtitle).to_contain_text("Station offline : Last observation")
-    station_bounds = subtitle.locator("[data-station-state]").bounding_box()
-    observation_bounds = subtitle.locator("[data-observation-status]").bounding_box()
-    assert station_bounds and observation_bounds
-    assert station_bounds["x"] + station_bounds["width"] < observation_bounds["x"]
-    assert abs(station_bounds["y"] - observation_bounds["y"]) < 2
+    expect(page.locator(".readings-footer [data-observation-status]")).to_have_text("Aug 19, 2026 · 12:00 PM")
+    expect(page.locator("[data-station-state]")).to_have_count(0)
 
     # Forecast details must fit without clipping on desktop and mobile.
     assert page.locator("[data-open-forecast], #forecastDialog, .forecast-meta").count() == 0
-    expect(page.locator("[data-today-forecast] h2")).to_have_text("Clear early, partly cloudy late")
+    expect(page.locator("[data-today-forecast] h2")).to_have_text(
+        re.compile(r"^Forecast for [A-Z][a-z]+, [A-Z][a-z]+ \d{1,2} \d{4}$")
+    )
+    expect(page.locator(".forecast-headline")).to_have_text("Clear early, partly cloudy late")
     expect(page.locator(".forecast-synopsis")).to_contain_text("NWS · original units")
     expect(page.locator(".forecast-history-label")).to_have_text("Historical Min, Max, Avg 1991–2026 for 18-Sep")
     expect(page.locator('[data-history-value="temperature_c"]')).to_have_text("Min 50.0°F (1995) Max 86.0°F (2012) Avg 66.0°F")
@@ -148,7 +145,7 @@ def verify_dashboard(page: Page, base_url: str) -> None:
             assert card.evaluate("el => el.scrollWidth <= el.clientWidth")
         panel.screenshot(path=RESULTS / f"forecast-{width}.png")
     # Map and Moon share the metric grid width, then stack on small screens.
-    for width in (1480, 1024, 390):
+    for width in (1480, 1024, 390, 320):
         page.set_viewport_size({"width": width, "height": 1200})
         row = page.locator(".map-row")
         radar = row.locator(".map-card").bounding_box()
@@ -164,6 +161,13 @@ def verify_dashboard(page: Page, base_url: str) -> None:
         else:
             assert radar["y"] + radar["height"] <= moon["y"]
         assert row.locator(".lunar-header").evaluate("el => el.scrollWidth <= el.clientWidth")
+        lunar_heading = row.locator(".lunar-heading")
+        date_bounds = lunar_heading.locator("#lunarDate").bounding_box()
+        toggle_bounds = lunar_heading.locator(".lunar-view-toggle").bounding_box()
+        assert date_bounds and toggle_bounds
+        assert abs(date_bounds["x"] + date_bounds["width"] / 2 - moon["x"] - moon["width"] / 2) < 1
+        assert date_bounds["x"] + date_bounds["width"] <= toggle_bounds["x"]
+        expect(lunar_heading.locator("#lunarDate")).to_have_text(re.compile(r"^[A-Z][a-z]+ \d{1,2} \d{4}$"))
         row.screenshot(path=RESULTS / f"map-moon-{width}.png")
     page.locator("[data-hourly-next]").click()
     expect(page.locator("[data-hourly-status]")).to_have_text("Hours 2–9 of 24")
@@ -236,38 +240,26 @@ def verify_dashboard(page: Page, base_url: str) -> None:
     for width in (1440, 390, 320):
         page.set_viewport_size({"width": width, "height": 1200})
         header = page.locator(".site-header")
-        graph_button = header.locator("[data-open-graph]")
-        settings_button = header.locator("[data-open-settings]")
-        graph_bounds = graph_button.bounding_box()
         brand_bounds = header.locator(".brand").bounding_box()
-        settings_bounds = settings_button.bounding_box()
-        assert graph_bounds and brand_bounds and settings_bounds
-        assert graph_bounds["x"] + graph_bounds["width"] <= brand_bounds["x"]
-        assert brand_bounds["x"] + brand_bounds["width"] <= settings_bounds["x"]
-        assert graph_bounds["x"] >= 0 and settings_bounds["x"] + settings_bounds["width"] <= width
-        assert graph_bounds["height"] >= 44 and settings_bounds["height"] >= 44
-        icon_bounds = header.locator(".brand-mark").bounding_box()
-        assert icon_bounds
-        for bounds in (graph_bounds, settings_bounds):
-            assert bounds["width"] == icon_bounds["width"]
-            assert bounds["height"] == icon_bounds["height"]
-        glyph_size = graph_button.locator("img").bounding_box()
-        assert glyph_size and abs(glyph_size["width"] - 30.24) < 0.1
-        assert settings_button.locator("span").evaluate("el => getComputedStyle(el).fontSize") == "30.24px"
-        assert graph_button.inner_text() == ""
-        assert settings_button.inner_text() == "⚙"
-        for button, bounds, glyph in (
-            (graph_button, graph_bounds, graph_button.locator("img")),
-            (settings_button, settings_bounds, settings_button.locator("span")),
-        ):
-            glyph_bounds = glyph.bounding_box()
-            assert glyph_bounds
-            assert abs(glyph_bounds["y"] + glyph_bounds["height"] / 2 - bounds["y"] - bounds["height"] / 2) < 1
-            for hover in (False, True):
-                if hover:
-                    button.hover()
-                style = button.evaluate("el => { const s = getComputedStyle(el); return [s.borderTopWidth, s.backgroundColor]; }")
-                assert style == ["0px", "rgba(0, 0, 0, 0)"]
+        location_bounds = header.locator("#station-title").bounding_box()
+        actions = header.locator(".header-actions")
+        actions_bounds = actions.bounding_box()
+        assert brand_bounds and actions_bounds and location_bounds
+        assert brand_bounds["y"] + brand_bounds["height"] <= actions_bounds["y"]
+        assert actions_bounds["y"] + actions_bounds["height"] <= location_bounds["y"]
+        assert actions_bounds["x"] >= 0 and actions_bounds["x"] + actions_bounds["width"] <= width
+        expect(header.locator("#station-title")).to_have_css("border-top-width", "0px")
+        expect(actions).to_have_css("background-color", "rgba(0, 0, 0, 0)")
+        for button in actions.get_by_role("button").all():
+            bounds = button.bounding_box()
+            assert bounds and bounds["height"] >= 44 and bounds["width"] >= 44
+            assert button.evaluate("""el => {
+                const oval = getComputedStyle(el, "::before");
+                return oval.borderTopLeftRadius === "999px"
+                    && oval.backgroundColor !== "rgba(0, 0, 0, 0)"
+                    && parseFloat(oval.width) < el.clientWidth
+                    && parseFloat(oval.height) < parseFloat(oval.width);
+            }""")
         page.mouse.move(0, 0)
         header.screenshot(path=RESULTS / f"header-{width}.png")
     page.set_viewport_size({"width": 1440, "height": 1200})
@@ -516,8 +508,8 @@ def verify_dashboard(page: Page, base_url: str) -> None:
         assert request.method == "POST" and "csrf_token=" in request.post_data
         assert playback.value.status == status
         expect(megaphone).to_be_enabled()
-        expect(station_title).to_have_text("Personal weather station")
-        expect(station_title.get_by_role("status")).to_have_count(0)
+        expect(page.locator(".header-actions")).not_to_contain_text("Personal weather station")
+        expect(page.locator(".header-actions").get_by_role("status")).to_have_count(0)
         page.unroute(playback_path)
     page.locator("[data-open-settings]").click()
     expect(settings.get_by_role("tab", selected=True)).to_have_text("Appearance")
@@ -822,6 +814,8 @@ def verify_station_connections(page: Page, base_url: str) -> None:
     """Save each source card, verify responsive scrolling and independent tab selection."""
     page.route("https://embed.windy.com/**", lambda route: route.abort())
     page.goto(f"{base_url}/?station=ecowitt", wait_until="domcontentloaded")
+    picker = page.locator("[data-station-picker]")
+    expect(picker.locator('option[value="davis_vue"]')).to_be_disabled()
     page.locator("[data-open-settings]").first.click()
     page.locator('[data-settings-pane="station"]').click()
     ecowitt = page.locator('[data-station-card="ecowitt"]')
@@ -924,7 +918,8 @@ def verify_station_connections(page: Page, base_url: str) -> None:
         assert pane.evaluate("node => node.scrollWidth <= node.clientWidth")
         page.locator("#settingsDialog").screenshot(path=RESULTS / f"station-connections-{width}.png")
     page.locator("[data-close-settings]").first.click()
-    page.locator("[data-station-picker]").select_option("acurite_usb")
+    expect(picker.locator('option[value="davis_vue"]')).to_be_enabled()
+    picker.select_option("acurite_usb")
     page.wait_for_url("**/?station=acurite_usb")
     expect(page.locator('[data-reading-field="temperature"]')).to_have_text("55.0")
     expect(page.locator('a[href="/export?format=csv&station=acurite_usb"]')).to_have_count(1)
@@ -954,6 +949,15 @@ def verify_station_connections(page: Page, base_url: str) -> None:
     expect(davis.locator('[name="davis_port"]')).to_have_value("/dev/test-vue")
     expect(davis.locator('[name="davis_baud_rate"]')).to_have_value("9600")
     expect(davis.locator('[name="davis_poll_interval_seconds"]')).to_have_value("180")
+    davis.locator('[name="davis_enabled"]').uncheck()
+    davis.locator('[data-station-save="davis_vue"]').click()
+    expect(page.locator("[data-settings-status]")).to_contain_text("Acquisition disabled")
+    page.locator("[data-close-settings]").first.click()
+    expect(picker.locator('option[value="davis_vue"]')).to_be_disabled()
+    expect(picker).to_have_value("davis_vue")
+    expect(page.locator('[data-reading-field="temperature"]')).to_have_text("64.2")
+    picker.select_option("ecowitt")
+    page.wait_for_url("**/?station=ecowitt")
     other.close()
     page.close()
 
@@ -973,7 +977,7 @@ def run_browser_check(base_url: str) -> None:
             language_checks = {
                 "es-AR": {
                     "language": "es-419",
-                    "forecast": "Pronóstico de hoy",
+                    "forecast": "Pronóstico para el",
                     "range": "Intervalo",
                     "metrics": "Mediciones",
                     "settings": "Configuración",
@@ -984,7 +988,7 @@ def run_browser_check(base_url: str) -> None:
                 },
                 "fr-CA": {
                     "language": "fr-CA",
-                    "forecast": "Prévisions du jour",
+                    "forecast": "Prévisions pour le",
                     "range": "Période",
                     "metrics": "Mesures",
                     "settings": "Paramètres",
@@ -998,19 +1002,18 @@ def run_browser_check(base_url: str) -> None:
                 with browser.new_context(locale=locale, viewport={"width": 390, "height": 844}) as localized:
                     verify_language_preferences(localized.new_page(), base_url, messages)
             new_locales = [
-                ("de-DE", "de-DE", "Heutige Vorhersage", "Zeitraum", "Sprache und Region", "Station sendet Daten"),
-                ("pt-BR", "pt-BR", "Previsão de hoje", "Intervalo de tempo", "Idioma e região", "Estação enviando dados"),
-                ("zh-CN", "zh-Hans-CN", "今日天气预报", "时间范围", "语言和地区", "气象站正在上报数据"),
-                ("ja-JP", "ja-JP", "今日の天気予報", "期間", "言語と地域", "観測データを受信中"),
-                ("it-IT", "it-IT", "Previsioni di oggi", "Intervallo di tempo", "Lingua e area geografica",
-                 "Stazione in trasmissione"),
-                ("nl-NL", "nl-NL", "Verwachting voor vandaag", "Tijdsbereik", "Taal en regio", "Station verzendt gegevens"),
-                ("pl-PL", "pl-PL", "Prognoza na dziś", "Zakres czasu", "Język i region", "Stacja przesyła dane"),
-                ("uk-UA", "uk-UA", "Прогноз на сьогодні", "Період", "Мова й регіон", "Станція передає дані"),
-                ("ar-EG", "ar", "توقعات اليوم", "النطاق الزمني", "اللغة والمنطقة", "المحطة ترسل البيانات"),
-                ("hi-IN", "hi-IN", "आज का पूर्वानुमान", "समय सीमा", "भाषा और क्षेत्र", "स्टेशन डेटा भेज रहा है"),
+                ("de-DE", "de-DE", "Vorhersage für", "Zeitraum", "Sprache und Region"),
+                ("pt-BR", "pt-BR", "Previsão para", "Intervalo de tempo", "Idioma e região"),
+                ("zh-CN", "zh-Hans-CN", "天气预报", "时间范围", "语言和地区"),
+                ("ja-JP", "ja-JP", "の天気予報", "期間", "言語と地域"),
+                ("it-IT", "it-IT", "Previsioni per", "Intervallo di tempo", "Lingua e area geografica"),
+                ("nl-NL", "nl-NL", "Verwachting voor", "Tijdsbereik", "Taal en regio"),
+                ("pl-PL", "pl-PL", "Prognoza na", "Zakres czasu", "Język i region"),
+                ("uk-UA", "uk-UA", "Прогноз на", "Період", "Мова й регіон"),
+                ("ar-EG", "ar", "التوقعات ليوم", "النطاق الزمني", "اللغة والمنطقة"),
+                ("hi-IN", "hi-IN", "के लिए पूर्वानुमान", "समय सीमा", "भाषा और क्षेत्र"),
             ]
-            for locale, language, forecast, graph_range, language_section, station_status in new_locales:
+            for locale, language, forecast, graph_range, language_section in new_locales:
                 with browser.new_context(locale=locale, viewport={"width": 390, "height": 844}) as localized:
                     localized_page = localized.new_page()
                     localized_page.route("https://embed.windy.com/**", lambda route: route.abort())
@@ -1020,8 +1023,7 @@ def run_browser_check(base_url: str) -> None:
                     with localized_page.expect_response("**/api/station/status*"):
                         localized_page.goto(base_url, wait_until="domcontentloaded")
                     expect(localized_page.locator("html")).to_have_attribute("lang", language)
-                    expect(localized_page.locator("[data-today-forecast] .eyebrow")).to_have_text(forecast)
-                    expect(localized_page.locator("[data-station-state-label]")).to_have_text(station_status)
+                    expect(localized_page.locator("[data-today-forecast] h2")).to_contain_text(forecast)
                     expect(localized_page.locator("html")).to_have_css("direction", "rtl" if language == "ar" else "ltr")
                     if language == "ar":
                         next_hour = localized_page.locator("[data-hourly-next]")
@@ -1061,7 +1063,7 @@ def verify_language_preferences(page: Page, base_url: str, messages: dict[str, s
     page.clock.install(time=datetime(2026, 10, 28, 12, 5, tzinfo=timezone.utc))
     page.goto(base_url, wait_until="domcontentloaded")
     expect(page.locator("html")).to_have_attribute("lang", messages["language"])
-    expect(page.locator("[data-today-forecast] .eyebrow")).to_have_text(messages["forecast"])
+    expect(page.locator("[data-today-forecast] h2")).to_contain_text(messages["forecast"])
     page.clock.fast_forward(301_000)
     expect(page.locator('[data-reading-field="temperature"]')).to_have_text("12,5")
     page.locator("[data-open-graph]").click()
@@ -1093,7 +1095,7 @@ def verify_language_preferences(page: Page, base_url: str, messages: dict[str, s
 
 
 def verify_station_footer(page: Page, base_url: str) -> None:
-    """Exercise battery and reporting refreshes at desktop and phone widths."""
+    """Exercise battery and observation timestamp refreshes at desktop and phone widths."""
     status = {"enabled": True, "state": "online", "station": {"reporting": True, "battery_status": "OK"}}
     page.route("https://embed.windy.com/**", lambda route: route.abort())
     page.route("**/api/station/status*", lambda route: route.fulfill(json=status))
@@ -1101,7 +1103,8 @@ def verify_station_footer(page: Page, base_url: str) -> None:
     page.clock.install(time=datetime(2026, 10, 28, 12, 5, tzinfo=timezone.utc))
     page.goto(base_url, wait_until="domcontentloaded")
     page.route("**/api/readings/current*", lambda route: route.fulfill(json={
-        "reading": {"temperature": 20, "feels_like": 20, "wind_chill": 6.2},
+        "reading": {"timestamp": "2026-10-28T12:05:00", "temperature": 20, "feels_like": 20, "wind_chill": 6.2},
+        "latest_observation_time": "Oct 28, 2026 · 6:05 AM",
         "display_units": {"temperature": "°F", "feels_like": "°F", "wind_chill": "°F"},
         "poll_interval_seconds": 300,
     }))
@@ -1109,9 +1112,9 @@ def verify_station_footer(page: Page, base_url: str) -> None:
     expect(page.locator('[data-reading-field="feels_like"]')).to_have_text("20 °F")
     expect(page.locator('[data-reading-field="wind_chill"]')).to_have_text("6.2 °F")
     footer = page.locator(".readings-footer")
-    expect(footer.locator("[data-station-picker]")).to_be_visible()
-    expect(footer.locator("[data-station-state]")).to_have_count(0)
-    expect(page.locator(".station-intro [data-station-picker]")).to_have_count(0)
+    expect(page.locator(".readings-heading [data-station-picker]")).to_be_visible()
+    expect(footer.locator("[data-station-picker]")).to_have_count(0)
+    expect(footer.locator("[data-observation-status]")).to_have_text("Oct 28, 2026 · 6:05 AM")
     expect(footer.locator("[data-battery-status]")).to_have_attribute("aria-label", "Battery Status OK")
     expect(footer.locator("[data-battery-status]")).to_have_text("Battery Status")
     expect(footer.locator(".battery-icon")).to_have_css("color", "rgb(39, 156, 72)")
@@ -1133,16 +1136,6 @@ def verify_station_footer(page: Page, base_url: str) -> None:
         expect(footer.locator("[data-battery-status]")).to_have_text("Battery Status")
         colors = {"OK": "rgb(39, 156, 72)", "LOW": "rgb(211, 47, 47)", "UNKNOWN": "rgb(128, 128, 128)"}
         expect(footer.locator(".battery-icon")).to_have_css("color", colors[battery])
-        indicator = page.locator(".station-intro [data-station-state]")
-        if reporting:
-            expect(indicator).to_have_css("color", colors["OK"])
-            expect(indicator.locator(".status-dot")).to_have_css("background-color", colors["OK"])
-        else:
-            muted = indicator.evaluate("el => getComputedStyle(el).getPropertyValue('--muted').trim()")
-            expected = indicator.evaluate("(el, color) => { const node = document.createElement('span'); node.style.color = color; el.append(node); const value = getComputedStyle(node).color; node.remove(); return value; }", muted)
-            expect(indicator).to_have_css("color", expected)
-            expect(indicator.locator(".status-dot")).to_have_css("background-color", expected)
-        expect(page.locator(".station-intro [data-station-state-label]")).to_have_text("Station reporting" if reporting else "Station offline")
 
 
 def main() -> None:

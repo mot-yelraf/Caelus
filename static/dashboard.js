@@ -35,9 +35,12 @@ function displayClock(value, fallback) {
     if (!stationKey) return path;
     return `${path}${path.includes("?") ? "&" : "?"}station=${encodeURIComponent(stationKey)}`;
   }
-  document.querySelector("[data-station-picker]")?.addEventListener("change", (event) => {
+  const stationPicker = document.querySelector("[data-station-picker]");
+  stationPicker?.addEventListener("change", () => {
+    const selected = stationPicker.selectedOptions[0];
+    if (!selected || selected.disabled) return;
     const url = new URL(window.location.href);
-    url.searchParams.set("station", event.target.value);
+    url.searchParams.set("station", selected.value);
     window.location.assign(url);
   });
 
@@ -859,7 +862,9 @@ function displayClock(value, fallback) {
     button.disabled = true;
     showToast(settingsStatus, t("Saving station connection…"));
     try {
-      await ecowittRequest(`/api/stations/${key}/settings`, payload);
+      const saved = await ecowittRequest(`/api/stations/${key}/settings`, payload);
+      const option = stationPicker?.querySelector(`option[value="${key}"]`);
+      if (option) option.disabled = !saved.enabled;
       if (key === "ecowitt" && ecowittSummary) {
         ecowittSummary.textContent = enabled ? ecowittDiscovery?.gateway_model || t("Ecowitt polling enabled") : t("Ecowitt polling disabled");
       }
@@ -901,9 +906,11 @@ function displayClock(value, fallback) {
       const stations = payload.stations || [];
       updateAnnouncementStations(stations);
       stations.forEach((item) => {
+        const status = item.status;
+        const option = stationPicker?.querySelector(`option[value="${item.key}"]`);
+        if (option) option.disabled = !status.enabled;
         const target = form.querySelector(`[data-source-status="${item.key}"]`);
         if (!target) return;
-        const status = item.status;
         target.textContent = !status.enabled ? t("Disabled · history retained") : status.last_error ||
           (status.observation_fresh ? t("Receiving fresh observations") : status.connected ? t("Connected · waiting for outdoor sensors") : t("Waiting for connection"));
         target.classList.toggle("is-error", Boolean(status.enabled && status.last_error));
@@ -1394,7 +1401,7 @@ function displayClock(value, fallback) {
       windyResetButton.textContent = t("Resetting…");
       windyFrame.addEventListener("load", () => {
         windyResetButton.disabled = false;
-        windyResetButton.textContent = t("× Close forecast");
+        windyResetButton.textContent = t("Reload");
       }, {once: true});
       windyFrame.setAttribute("src", mapUrl);
     });
@@ -2427,14 +2434,6 @@ function displayClock(value, fallback) {
   loadWeatherHistory();
 
   function renderSensorOnlineStatus(status) {
-    const reporting = status?.station?.reporting === true;
-    document.querySelectorAll("[data-station-state]").forEach((element) => {
-      element.classList.toggle("is-live", reporting);
-      element.classList.toggle("is-waiting", !reporting);
-    });
-    document.querySelectorAll("[data-station-state-label]").forEach((element) => {
-      element.textContent = reporting ? t("Station reporting") : t("Station offline");
-    });
     const battery = ["OK", "LOW"].includes(status?.station?.battery_status) ? status.station.battery_status : "UNKNOWN";
     const batteryElement = document.querySelector("[data-battery-status]");
     if (batteryElement) {
@@ -2463,7 +2462,6 @@ function displayClock(value, fallback) {
   refreshSensorOnlineStatus();
 
   function renderCurrentReading(reading, observationTime) {
-    const available = reading && Object.keys(reading).length > 0;
     document.querySelectorAll("[data-reading-field]").forEach((element) => {
       const value = reading?.[element.dataset.readingField];
       element.textContent = value == null ? "—"
@@ -2471,17 +2469,15 @@ function displayClock(value, fallback) {
     });
     const observationStatus = document.querySelector("[data-observation-status]");
     if (observationStatus) {
-      observationStatus.replaceChildren();
-      if (available) {
-        observationStatus.append(t("Last observation") + " ");
+      if (reading?.timestamp) {
         const time = document.createElement("time");
-        time.dateTime = String(reading.timestamp || "");
-        time.textContent = displayDate(metricDate(reading.timestamp), t(observationTime || "just now"), {
+        time.dateTime = String(reading.timestamp);
+        time.textContent = displayDate(metricDate(reading.timestamp), t(observationTime || "—"), {
           timeZone: body.dataset.stationTimezone, dateStyle: "medium", timeStyle: "short",
         });
-        observationStatus.append(time);
+        observationStatus.replaceChildren(time);
       } else {
-        observationStatus.textContent = t("Waiting for the first gateway observation");
+        observationStatus.textContent = "—";
       }
     }
 
@@ -2683,6 +2679,9 @@ function displayClock(value, fallback) {
       const response = await fetch("/api/astronomy", {cache: "no-store"});
       if (!response.ok) return;
       const moon = await response.json();
+      const lunarDate = document.getElementById("lunarDate");
+      lunarDate.dateTime = moon.calendar_date;
+      lunarDate.textContent = moon.calendar_date_label;
       renderLocalMoon(moon);
       updatePhaseTimeline(moon.previous_phases || [], moon.upcoming_phases || []);
       document.getElementById("currentMoonName").textContent = t(moon.name);
@@ -2737,7 +2736,10 @@ function displayClock(value, fallback) {
   document.addEventListener("visibilitychange", () => {
     refreshAstronomy();
     refreshEcowittDashboard();
-    if (!document.hidden && forecastRefreshDue) refreshForecastOnTheHour();
+    if (!document.hidden) {
+      refreshStationConnections();
+      if (forecastRefreshDue) refreshForecastOnTheHour();
+    }
   });
   try {
     const saved = JSON.parse(sessionStorage.getItem("caelus-settings-return") || "null");

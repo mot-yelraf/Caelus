@@ -22,7 +22,6 @@
     <div class="world-scene" aria-hidden="true"><span class="scene-sun"></span><span class="scene-ridge scene-ridge-far"></span><span class="scene-ridge scene-ridge-near"></span></div>
 
     <header class="site-header">
-      <button class="graph-trigger" type="button" data-open-graph aria-label="{{ t('Open graph') }}" title="{{ t('Graph') }}"><img src="/static/icons/dashboard-graph.svg" alt="" width="22" height="22" /></button>
       <div class="brand">
         <a href="/" data-refresh-dashboard aria-label="{{ t('Caelus — refresh dashboard') }}" title="{{ t('Refresh dashboard') }}"><img class="brand-mark" src="/static/icons/caelus-weather-compass-titled.png" alt="" width="512" height="512" /></a>
         <div class="brand-title" data-brand-title>
@@ -46,25 +45,29 @@
           </div>
         </div>
       </div>
-      <button class="settings-trigger" type="button" data-open-settings aria-label="{{ t('Open settings') }}" title="{{ t('Settings') }}"><span aria-hidden="true">⚙</span></button>
+      <div class="header-actions">
+        <button class="settings-trigger" type="button" data-open-settings aria-label="{{ t('Open settings') }}" title="{{ t('Settings') }}"><span aria-hidden="true">⚙</span></button>
+        <button class="graph-trigger" type="button" data-open-graph aria-label="{{ t('Open graph') }}" title="{{ t('Graph') }}"><img src="/static/icons/dashboard-graph.svg" alt="" width="22" height="22" /></button>
+        <button type="button" class="station-announcement-trigger" data-play-announcements aria-label="{{ t('Play announcements') }}" title="{{ t('Play announcements') }}"{% if settings.announcement_voice == 'none' or not (settings.announcements | selectattr('enabled') | first) %} disabled{% endif %}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10v4a2 2 0 0 0 2 2h5l8 4V4l-8 4H5a2 2 0 0 0-2 2Zm7-2v8m-5 0 1.4 5h3L8 16m13-6a3 3 0 0 1 0 4"/></svg>
+        </button>
+      </div>
+      <h1 id="station-title">{{ settings.location_name or t('Your weather, alive.') }}</h1>
     </header>
 
     <main id="top" class="dashboard-shell">
-      <section class="station-intro" aria-labelledby="station-title">
-        <div>
-          <div class="station-intro-heading">
-            <p class="eyebrow">{{ t('Personal weather station') }}</p>
-            <button type="button" class="station-announcement-trigger" data-play-announcements aria-label="{{ t('Play announcements') }}" title="{{ t('Play announcements') }}"{% if settings.announcement_voice == 'none' or not (settings.announcements | selectattr('enabled') | first) %} disabled{% endif %}>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10v4a2 2 0 0 0 2 2h5l8 4V4l-8 4H5a2 2 0 0 0-2 2Zm7-2v8m-5 0 1.4 5h3L8 16m13-6a3 3 0 0 1 0 4"/></svg>
-            </button>
-          </div>
-          <h1 id="station-title">{{ settings.location_name or t('Your weather, alive.') }}</h1><p class="station-subtitle"><span class="station-state {{ 'is-live' if station.get('reporting') else 'is-waiting' }}" data-station-state><span class="status-dot" aria-hidden="true"></span><span data-station-state-label>{{ t('Station reporting' if station.get('reporting') else 'Station offline') }}</span></span> : <span data-observation-status>{% if latest %}{{ t('Last observation') }} <time datetime="{{ latest.get('timestamp', '') }}">{{ latest_observation_time }}</time>{% else %}{{ t('Waiting for the first gateway observation') }}{% endif %}</span></p>
-        </div>
-      </section>
-
       <section class="conditions-row" id="conditions" aria-label="{{ t('Weather overview') }}">
         <article class="glass-card readings-panel">
-          <div class="card-heading"><div><p class="eyebrow">{{ t('Current readings') }}</p><h2>{{ t('Right outside') }}</h2></div></div>
+          <div class="readings-heading">
+            <h2 class="eyebrow">{{ t('Current readings') }}</h2>
+            {% if available_stations %}
+              <select class="station-picker" data-station-picker aria-label="{{ t('Weather station') }}">
+                {% for item in available_stations %}
+                  <option value="{{ item.key }}"{% if item.key == active_station %} selected{% endif %}{% if not item.enabled %} disabled{% endif %}>{{ item.name }}</option>
+                {% endfor %}
+              </select>
+            {% endif %}
+          </div>
           <div class="reading-hero"><div class="weather-symbol compact-symbol" aria-hidden="true"><span class="symbol-sun"></span><span class="symbol-cloud"></span></div><div><span class="temperature-number" data-reading-field="temperature">{{ reading(latest.get('temperature')) }}</span><span class="temperature-unit" data-reading-unit="temperature">{{ display_units.temperature }}</span><p>{{ t('Outdoor temperature') }}</p>
             <dl class="derived-temperatures">
               <div title="{{ t('Apparent temperature from temperature, humidity and wind in the shade') }}"><dt>{{ t('Feels Like') }}</dt><dd data-reading-field="feels_like" data-reading-suffix=" {{ display_units.feels_like }}">{{ reading(latest.get('feels_like'), ' ' ~ display_units.feels_like) }}</dd></div>
@@ -80,7 +83,7 @@
             <div><span>{{ t('UV / Solar') }}</span><strong><span data-reading-field="uv">{{ reading(latest.get('uv')) }}</span> · <span data-reading-field="solar_radiation">{{ reading(latest.get('solar_radiation')) }}</span></strong></div>
           </div>
           <footer class="readings-footer" aria-live="polite">
-            {% if available_stations %}<label class="station-picker">{{ t('Station') }} <select data-station-picker aria-label="{{ t('Weather station') }}">{% for item in available_stations %}<option value="{{ item.key }}" {% if item.key == active_station %}selected{% endif %}>{{ item.name }}</option>{% endfor %}</select></label>{% endif %}
+            <span data-observation-status>{% if latest.get('timestamp') %}<time datetime="{{ latest.timestamp }}">{{ latest_observation_time }}</time>{% else %}—{% endif %}</span>
             <span class="battery-status" data-battery-status="{{ station.get('battery_status', 'UNKNOWN') }}" role="img" aria-label="{{ t('Battery Status {status}', status=t(station.get('battery_status', 'UNKNOWN'))) }}" title="{{ t('Battery Status {status}', status=t(station.get('battery_status', 'UNKNOWN'))) }}"><span>{{ t('Battery Status') }}</span><svg class="battery-icon" viewBox="0 0 30 18" aria-hidden="true"><rect x="1" y="2" width="24" height="14" rx="2" class="battery-outline"/><path d="M28 6v6" class="battery-outline"/><rect x="4" y="5" width="18" height="8" rx="1" class="battery-fill"/></svg></span>
           </footer>
         </article>
@@ -93,8 +96,9 @@
             {% include 'severe_weather.html' %}
           </section>
           <div data-today-forecast{% if severe_alerts %} hidden{% endif %}>
-          <div class="card-heading"><div><p class="eyebrow">{{ t('Today’s forecast') }}</p><h2>{{ locale.forecast_summary(forecast) if forecast.ok else t('Forecast standing by') }}</h2></div><span class="provider-label">{{ t(forecast.provider_label) if forecast.provider_label else settings.forecast_provider | replace('_', ' ') }}{% if forecast.stale %}<small class="forecast-cache-note">{{ t('Cached · provider unavailable') }}</small>{% endif %}</span></div>
+          <div class="card-heading"><div><h2>{{ t('Forecast for {date}', date=locale.heading_date(dashboard_date, weekday=true)) }}</h2></div><span class="provider-label">{{ t(forecast.provider_label) if forecast.provider_label else settings.forecast_provider | replace('_', ' ') }}{% if forecast.stale %}<small class="forecast-cache-note">{{ t('Cached · provider unavailable') }}</small>{% endif %}</span></div>
           {% if forecast.ok %}
+            <p class="forecast-headline">{{ locale.forecast_summary(forecast) }}</p>
             <div class="forecast-summary">
               <img class="forecast-main-icon forecast-glyph" src="/static/weather-glyphs/{{ forecast.icon_key }}.svg?v={{ version }}" alt="{{ t(forecast.condition) }}" width="42" height="42" />
               <div class="forecast-summary-content">
@@ -173,9 +177,9 @@
 
       <section class="map-row" id="map">
         <article class="glass-card map-card">
-          <div class="card-heading compact map-heading">
-            <div><p class="eyebrow">{{ t('Weather in motion') }}</p><h2>{{ t('Regional radar') }}</h2></div>
-            <div class="map-tools"><button type="button" data-reset-windy title="{{ t('Close Windy\'s forecast panel and return to the station map') }}">{{ t('× Close forecast') }}</button><span>Windy</span></div>
+          <div class="map-heading">
+            <h2 class="eyebrow">{{ t('Weather in motion') }}</h2>
+            <div class="map-tools"><button type="button" data-reset-windy>{{ t('Reload') }}</button><span>Windy</span></div>
           </div>
           <div class="windy-map-interaction" data-windy-interaction>
             <iframe data-windy-map src="{{ windy_iframe_url }}" title="{{ t('Regional Windy radar map') }}" loading="lazy" sandbox="allow-scripts allow-same-origin" referrerpolicy="no-referrer" tabindex="-1"></iframe>
@@ -189,12 +193,13 @@
           {% set upcoming_phases = moon.get('upcoming_phases', moon.cycle[4:]) %}
           <div class="lunar-heading">
             <h2>{{ t('Lunar Calendar') }}</h2>
+            <time id="lunarDate" datetime="{{ dashboard_date.isoformat() }}">{{ locale.heading_date(dashboard_date) }}</time>
             <div class="lunar-view-toggle" role="group" aria-label="{{ t('Lunar Calendar view mode') }}" title="{{ t('Local sky view or reference Moon diagram') }}">
               <button type="button" class="is-active" data-lunar-view="local" aria-pressed="true">{{ t('Local') }}</button>
               <button type="button" data-lunar-view="reference" aria-pressed="false">{{ t('Ref') }}</button>
             </div>
+            <p class="lunar-view-status" id="lunarViewStatus">{{ t('Observer-local phase timeline') }}</p>
           </div>
-          <p class="lunar-view-status" id="lunarViewStatus">{{ t('Observer-local phase timeline') }}</p>
           <div class="lunar-arc" aria-hidden="true"></div>
           <div class="lunar-side lunar-side-left" data-lunar-period="previous" aria-label="{{ t('Previous four moon phases') }}">
             <p class="lunar-side-title">{{ t('Previous phases') }}</p>

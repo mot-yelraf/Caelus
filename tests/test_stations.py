@@ -110,6 +110,22 @@ def test_dashboard_selection_is_explicit_and_exports_stay_in_selected_station(ap
     )
 
 
+def test_dashboard_picker_disables_only_stations_disabled_in_settings(app):
+    client = TestClient(app)
+    app.state.settings.wmr100_enabled = True
+    assert not client.get("/api/station/status?station=wmr100_usb").json()["connected"]
+    html = client.get("/?station=acurite_usb").text
+    assert '<option value="ecowitt">Ecowitt</option>' in html
+    assert '<option value="acurite_usb" selected>AcuRite</option>' in html
+    assert '<option value="wmr100_usb">Oregon Scientific</option>' in html
+    assert '<option value="davis_vue" disabled>Davis Vantage Vue</option>' in html
+
+    app.state.settings.acurite_enabled = False
+    html = client.get("/?station=acurite_usb").text
+    assert '<option value="acurite_usb" selected disabled>AcuRite</option>' in html
+    assert 'data-reading-field="temperature">68.0' in html
+
+
 def test_each_station_connection_saves_its_own_fields_atomically(app):
     client = TestClient(app)
     response = client.post(
