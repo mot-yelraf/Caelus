@@ -84,8 +84,20 @@
             <div><span>{{ t('UV / Solar') }}</span><strong><span data-reading-field="uv">{{ reading(latest.get('uv')) }}</span> · <span data-reading-field="solar_radiation">{{ reading(latest.get('solar_radiation')) }}</span></strong></div>
           </div>
           <footer class="readings-footer" aria-live="polite">
-            <span data-observation-status>{% if latest.get('timestamp') %}<time datetime="{{ latest.timestamp }}">{{ latest_observation_time }}</time>{% else %}—{% endif %}</span>
-            <span class="battery-status" data-battery-status="{{ station.get('battery_status', 'UNKNOWN') }}" role="img" aria-label="{{ t('Battery Status {status}', status=t(station.get('battery_status', 'UNKNOWN'))) }}" title="{{ t('Battery Status {status}', status=t(station.get('battery_status', 'UNKNOWN'))) }}"><span>{{ t('Battery Status') }}</span><svg class="battery-icon" viewBox="0 0 30 18" aria-hidden="true"><rect x="1" y="2" width="24" height="14" rx="2" class="battery-outline"/><path d="M28 6v6" class="battery-outline"/><rect x="4" y="5" width="18" height="8" rx="1" class="battery-fill"/></svg></span>
+            <div class="reading-timestamp">
+              <span>{{ t('Last Reading') }}</span>
+              <span data-observation-status>{% if latest.get('timestamp') %}<time datetime="{{ latest.timestamp }}">{{ latest_observation_time }}</time>{% else %}—{% endif %}</span>
+            </div>
+            {% set battery = station.get('battery_status', 'UNKNOWN') %}
+            {% set battery_text = t({'OK': 'Ok', 'LOW': 'Replace'}.get(battery, 'Unknown')) %}
+            {% set battery_label = t('Battery Status {status}', status=battery_text) %}
+            <div class="battery-status" data-battery-status="{{ battery }}" role="img" aria-label="{{ battery_label }}" title="{{ battery_label }}">
+              <span>{{ t('Battery Status') }}</span>
+              <span class="battery-indicator">
+                <span data-battery-label>{{ battery_text }}</span>
+                <svg class="battery-icon" viewBox="0 0 30 18" aria-hidden="true"><rect x="1" y="2" width="24" height="14" rx="2" class="battery-outline"/><path d="M28 6v6" class="battery-outline"/><rect x="4" y="5" width="18" height="8" rx="1" class="battery-fill"/></svg>
+              </span>
+            </div>
           </footer>
         </article>
 
@@ -99,10 +111,11 @@
           <div data-today-forecast{% if severe_alerts %} hidden{% endif %}>
           <div class="card-heading"><div><h2>{{ t('Forecast for {date}', date=locale.heading_date(dashboard_date, weekday=true)) }}</h2></div><span class="provider-label">{{ t(forecast.provider_label) if forecast.provider_label else settings.forecast_provider | replace('_', ' ') }}{% if forecast.stale %}<small class="forecast-cache-note">{{ t('Cached · provider unavailable') }}</small>{% endif %}</span></div>
           {% if forecast.ok %}
-            <p class="forecast-headline">{{ locale.forecast_summary(forecast) }}</p>
+            <p class="forecast-headline" aria-live="polite">{{ t(current_forecast.condition if current_forecast else 'Forecast unavailable') }}</p>
             <div class="forecast-summary">
-              <img class="forecast-main-icon forecast-glyph" src="/static/weather-glyphs/{{ forecast.icon_key }}.svg?v={{ version }}" alt="{{ t(forecast.condition) }}" width="42" height="42" />
+              <img class="forecast-main-icon forecast-glyph"{% if current_forecast %} src="/static/weather-glyphs/{{ current_forecast.icon_key }}.svg?v={{ version }}" alt="{{ t(current_forecast.condition) }}"{% else %} alt="" hidden{% endif %} width="42" height="42" />
               <div class="forecast-summary-content">
+                <p class="forecast-range-label">{{ t('Forecast from Midnight') }}</p>
                 <div class="forecast-ranges">
                   <span><strong>{{ locale.number(forecast.low_c if metric_display else forecast.low_f) }}{{ temperature_unit }}–{{ locale.number(forecast.high_c if metric_display else forecast.high_f) }}{{ temperature_unit }}</strong>{{ t('Temperature') }}</span>
                   <span><strong>{% if forecast.get('humidity_low') is not none and forecast.get('humidity_high') is not none %}{{ locale.number(forecast.humidity_low) }}–{{ locale.number(forecast.humidity_high) }}%{% else %}—{% endif %}</strong>{{ t('RH') }}</span>
@@ -130,8 +143,8 @@
             <div class="hourly-carousel" data-hourly-carousel data-page-size="8">
               <button class="hourly-page-button hourly-page-previous" type="button" dir="ltr" data-hourly-previous aria-label="{{ t('Show previous forecast hour') }}" hidden>{{ '>' if locale.direction == 'rtl' else '<' }}</button>
               <div class="hourly-strip">
-                {% for hour in forecast.hours %}
-                  <div class="forecast-hour" data-hourly-index="{{ loop.index0 }}"{% if loop.index0 >= 8 %} hidden{% endif %}>
+                {% for hour, bounds in forecast_hours %}
+                  <div class="forecast-hour" data-hourly-index="{{ loop.index0 }}"{% if bounds %} data-forecast-start="{{ bounds[0] }}" data-forecast-end="{{ bounds[1] }}"{% endif %}{% if loop.index0 >= 8 %} hidden{% endif %}>
                     <time>{{ locale.clock(hour.get('time', '')[11:16], hour.label) }}</time><img class="forecast-glyph" src="/static/weather-glyphs/{{ hour.icon_key }}.svg?v={{ version }}" alt="{{ t(hour.condition) }}" width="28" height="28" />
                     <strong>{{ ((hour.temperature_f - 32) * 5 / 9) | round | int if metric_display else hour.temperature_f }}{{ temperature_unit }}</strong>
                     {% for key, label, abbreviation in [('feels_like', 'Feels Like', 'FL'), ('wind_chill', 'Wind Chill', 'WC')] %}

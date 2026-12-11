@@ -1220,6 +1220,44 @@ function displayClock(value, fallback) {
     const pageSize = Number(carousel.dataset.pageSize) || 8;
     let pageStart = 0;
 
+    const headline = carousel.parentElement.querySelector(".forecast-headline");
+    const mainIcon = carousel.parentElement.querySelector(".forecast-main-icon");
+    const periods = hours.filter(hour => hour.hasAttribute("data-forecast-start")).map(hour => ({
+      start: Number(hour.dataset.forecastStart),
+      end: Number(hour.dataset.forecastEnd),
+      icon: hour.querySelector(".forecast-glyph"),
+    }));
+    let currentForecastTimer;
+
+    function updateCurrentForecast() {
+      window.clearTimeout(currentForecastTimer);
+      const now = Date.now();
+      let current;
+      let next = Infinity;
+      for (const period of periods) {
+        if (period.start > now) {
+          next = Math.min(next, period.start);
+        } else if (now < period.end) {
+          if (!current || period.start > current.start) current = period;
+          next = Math.min(next, period.end);
+        }
+      }
+      const icon = current?.icon;
+      const condition = icon?.alt || t("Forecast unavailable");
+      if (headline.textContent !== condition) headline.textContent = condition;
+      mainIcon.hidden = !icon;
+      mainIcon.alt = icon?.alt || "";
+      if (icon && mainIcon.src !== icon.src) mainIcon.src = icon.src;
+      if (Number.isFinite(next)) currentForecastTimer = window.setTimeout(updateCurrentForecast, next - now);
+    }
+
+    if (headline && mainIcon && periods.length) {
+      updateCurrentForecast();
+      document.addEventListener("visibilitychange", () => {
+        if (!document.hidden) updateCurrentForecast();
+      });
+    }
+
     function showPage() {
       const pageEnd = Math.min(pageStart + pageSize, hours.length);
       hours.forEach((hour, index) => {
@@ -2665,9 +2703,12 @@ function displayClock(value, fallback) {
     const battery = ["OK", "LOW"].includes(status?.station?.battery_status) ? status.station.battery_status : "UNKNOWN";
     const batteryElement = document.querySelector("[data-battery-status]");
     if (batteryElement) {
+      const batteryText = t({OK: "Ok", LOW: "Replace", UNKNOWN: "Unknown"}[battery]);
+      const batteryLabel = t("Battery Status {status}", {status: batteryText});
       batteryElement.dataset.batteryStatus = battery;
-      batteryElement.setAttribute("aria-label", t("Battery Status {status}", {status: t(battery)}));
-      batteryElement.title = t("Battery Status {status}", {status: t(battery)});
+      batteryElement.querySelector("[data-battery-label]").textContent = batteryText;
+      batteryElement.setAttribute("aria-label", batteryLabel);
+      batteryElement.title = batteryLabel;
     }
     const indicator = document.querySelector("[data-sensor-online-status]");
     const label = indicator?.querySelector("[data-sensor-online-label]");

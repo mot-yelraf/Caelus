@@ -2,7 +2,7 @@ import io
 import json
 import logging
 import re
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from html import unescape
 from pathlib import Path
 from urllib.parse import urljoin
@@ -572,15 +572,20 @@ def test_dashboard_pages_hourly_forecast_in_groups_of_eight() -> None:
     payload.update(high_c=26.7, low_c=12.8, stale=True, humidity_low=0, humidity_high=70,
                    wind_low_mph=0, wind_high_mph=9, summary="Clear early, partly cloudy late",
                    synopsis="Tonight (NWS · original units): Mostly clear.")
-    payload["hours"][0].update(humidity=0, wind_mph=0)
-    payload["hours"][1].update(humidity=70, wind_mph=9)
+    now = datetime.now(timezone.utc)
+    payload["hours"][0].update(humidity=0, wind_mph=0, time=(now - timedelta(minutes=90)).isoformat())
+    payload["hours"][1].update(
+        humidity=70, wind_mph=9, time=(now - timedelta(minutes=30)).isoformat(),
+        condition="Mostly clear", icon_key="clear-night",
+    )
     app.state.forecast_service.get = lambda _settings: payload
     app.state.settings.unit_system = "metric"
     response = TestClient(app).get("/")
     assert '12.8–26.7°C</strong>' in response.text
     assert '<small class="forecast-day-wind">Wind 3–14 km/h</small>' in response.text
     assert "Cached · provider unavailable" in response.text
-    assert '<p class="forecast-headline">Clear early, partly cloudy late</p>' in response.text
+    assert '<p class="forecast-headline" aria-live="polite">Mostly clear</p>' in response.text
+    assert 'forecast-main-icon forecast-glyph" src="/static/weather-glyphs/clear-night.svg' in response.text
     assert "Tonight (NWS · original units): Mostly clear." in response.text
     assert "<strong>0–70%</strong>RH" in response.text
     assert "<strong>0–14 km/h</strong>Wind" in response.text
@@ -596,9 +601,12 @@ def test_dashboard_pages_hourly_forecast_in_groups_of_eight() -> None:
     assert '<small class="forecast-day-humidity">RH 0–0%</small>' in response.text
     assert '<small class="forecast-day-wind">Wind 0–0 km/h</small>' in response.text
     day.update(humidity_low=None, wind_high_mph=None)
+    payload["hours"][1]["time"] = (now + timedelta(minutes=30)).isoformat()
     response = TestClient(app).get("/")
     assert '<small class="forecast-day-humidity">RH —</small>' in response.text
     assert '<small class="forecast-day-wind">Wind —</small>' in response.text
+    assert '<p class="forecast-headline" aria-live="polite">Forecast unavailable</p>' in response.text
+    assert 'forecast-main-icon forecast-glyph" alt="" hidden' in response.text
 
 
 def test_24_hour_metrics_endpoint_returns_only_valid_stored_metrics() -> None:
@@ -1339,11 +1347,13 @@ def test_current_readings_footer_uses_runtime_station_health():
     client = TestClient(app)
     response = client.get("/")
     assert 'data-battery-status="LOW"' in response.text
+    assert 'data-battery-label>Replace</span>' in response.text
     assert 'data-station-state' not in response.text
     assert client.get("/api/ecowitt/status").json()["station"] == {"reporting": True, "battery_status": "LOW"}
     app.state.gateway.last_status["state"] = "offline"
     response = client.get("/")
     assert 'data-battery-status="UNKNOWN"' in response.text
+    assert 'data-battery-label>Unknown</span>' in response.text
     assert 'data-reading-field="temperature">0.0' in response.text
 
 

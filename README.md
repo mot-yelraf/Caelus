@@ -99,7 +99,8 @@ For illustrated setup and operating instructions, see the
   existing heat-index column, using the NWS Rothfusz formula and humidity
   adjustments when temperature is at least 80°F and the NWS screening value
   reaches 80°F; otherwise NULL. It is available in history graphs and exports.
-- Hourly forecasts include Feels Like and Wind Chill calculated from each
+- The forecast headline and icon follow the current forecast period, including
+  day and night artwork. Hourly forecasts include Feels Like and Wind Chill calculated from each
   provider's predicted conditions. Daily cards show ranges of valid calculated
   values within that day; Wind Chill excludes hours outside its applicable range.
   Compact forecast labels use FL (Feels Like) and WC (Wind Chill), with a legend.
@@ -418,13 +419,12 @@ Caelus calls only the gateway's read-only local HTTP endpoints. It does not
 configure Ecowitt cloud upload, custom-server push, MQTT, Nodus sensors, or
 switches. Disabling the gateway stops polling without deleting historical data.
 
-The Current readings footer shows **Station reporting** for fresh usable weather
-observations from any supported gateway, and **Station offline** when unavailable,
-disabled, or stale. Per-sensor reporting uses the current inventory signal.
-Battery Status is **OK** or **LOW** for recognized WS69/WH65-style binary flags;
-it remains **UNKNOWN** for other battery encodings or unavailable inventory.
-Inventory is refreshed on each poll; a failed inventory request does not discard weather readings. These health indicators
-are runtime status and are not stored in the historical readings database.
+The Current readings footer shows the **Last Reading** timestamp for the selected
+station. For Ecowitt, **Battery Status** shows **Ok** or **Replace** for recognized
+WS69/WH65-style binary flags and **Unknown** when inventory or battery status is
+unavailable. Caelus refreshes sensor inventory on each poll and keeps usable
+weather readings if the inventory request fails. Battery status is tracked at
+runtime.
 
 ## Standalone installation
 

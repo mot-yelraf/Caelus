@@ -61,6 +61,11 @@ class BrowserTestForecast:
 
     def get(self, settings, *, force=False):
         narrative = "Mostly clear, with a low around 64. Northwest wind around 8 mph."
+        start = datetime.now(timezone.utc).replace(second=0, microsecond=0) - timedelta(hours=1)
+        conditions = [
+            ("Cloudy", "cloudy"), ("Clear", "sunny"),
+            ("Mostly clear", "clear-night"), ("Partly cloudy", "partly-cloudy"),
+        ] + [("Clear", "sunny")] * 20
         return {
             "ok": True,
             "provider": settings.forecast_provider,
@@ -73,11 +78,12 @@ class BrowserTestForecast:
             "precip_probability": 44, "precip_label": "Rain chance",
             "hours": [
                 {"label": f"{hour % 12 or 12} {'AM' if hour < 12 else 'PM'}",
-                 "icon_key": "sunny", "condition": "Clear", "temperature_f": 66 + hour % 12, "feels_like_f": 38.4, "wind_chill_f": 6.2, "humidity": 48, "wind_mph": 8,
+                 "time": (start + timedelta(hours=hour)).isoformat(),
+                 "icon_key": icon, "condition": condition, "temperature_f": 66 + hour % 12, "feels_like_f": 38.4, "wind_chill_f": 6.2, "humidity": 48, "wind_mph": 8,
                  "precip_probability": 4, "precip_label": "Rain chance",
                  **({"narrative": narrative, "narrative_period": "Overnight"}
                     if hour == 0 and settings.forecast_provider == "us" else {})}
-                for hour in range(24)
+                for hour, (condition, icon) in enumerate(conditions)
             ],
             "days": [
                 {"date": f"2026-09-{10 + day}", "label": f"{weekday} Sep {10 + day}",
