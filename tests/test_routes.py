@@ -997,18 +997,15 @@ def test_metric_display_style_settings_contract() -> None:
 
 def test_settings_label_and_metric_expansion_contract() -> None:
     response = TestClient(make_app()).get("/")
-    root = Path(__file__).resolve().parents[1]
-    script = (root / "static" / "dashboard.js").read_text(encoding="utf-8")
+    html = response.text
 
-    assert "System Settings" not in response.text
-    assert 'aria-label="Open settings" title="Settings"><span aria-hidden="true">⚙</span></button>' in response.text
-    assert 'data-toggle-weather-metrics aria-expanded="false"' in response.text
-    assert 'aria-controls="weatherMetricGrid"' in response.text
-    assert "card.hidden = !expanded && index >= 4" in script
-    assert 'window.localStorage.getItem(expansionStorageKey) === "true"' in script
-    assert "storeExpansionState(expanded)" in script
-    assert 'icon.textContent = expanded ? "▼" : "▶"' in script
-    assert response.text.index("data-toggle-weather-metrics") < response.text.index("24-hour sensor metrics")
+    assert "System Settings" not in html
+    assert 'aria-label="Open settings" title="Settings"><span aria-hidden="true">⚙</span></button>' in html
+    assert 'data-toggle-weather-metrics aria-expanded="false" aria-controls="weatherMetricGrid"' in html
+    assert 'class="visually-hidden" data-sensor-online-label' in html
+    controls = ("data-toggle-weather-metrics", "data-sensor-online-status", 'id="weatherHistoryTitle"', "data-open-metric-arrangement")
+    positions = [html.index(control) for control in controls]
+    assert positions == sorted(positions)
 
 
 def test_primary_metric_display_style_defaults() -> None:

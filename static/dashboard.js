@@ -429,6 +429,21 @@ function displayClock(value, fallback) {
   document.querySelectorAll("[data-open-settings]").forEach((button) => {
     button.addEventListener("click", openSettings);
   });
+  document.querySelector("[data-open-metric-arrangement]")?.addEventListener("click", () => {
+    openSettings();
+    const stationChanged = metricDisplayStation.value !== dashboardMetricStation &&
+      Array.from(metricDisplayStation.options).some((option) => (
+        option.value === dashboardMetricStation && !option.disabled
+      ));
+    if (stationChanged) {
+      metricDisplayStation.value = dashboardMetricStation;
+      if (metricDisplay.open) loadMetricDisplay();
+    }
+    metricDisplay.open = true;
+    const summary = metricDisplay.querySelector("summary");
+    summary.focus({preventScroll: true});
+    summary.scrollIntoView({block: "nearest"});
+  });
   dialog.querySelectorAll("[data-close-settings]").forEach((button) => {
     button.addEventListener("click", () => closeSettings(true));
   });
@@ -2629,72 +2644,70 @@ function displayClock(value, fallback) {
     return card;
   }
 
+  const weatherHistory = document.getElementById("weather-history");
+  const weatherMetricGrid = weatherHistory?.querySelector("[data-weather-metric-grid]");
+  const expansionToggle = weatherHistory?.querySelector("[data-toggle-weather-metrics]");
+  const legacyExpansionKey = "caelus.weatherMetricsExpanded";
+  const expansionStorageKey = `${legacyExpansionKey}.${dashboardMetricStation}`;
+  let metricsExpanded = false;
+  try {
+    metricsExpanded = (window.localStorage.getItem(expansionStorageKey) ??
+      window.localStorage.getItem(legacyExpansionKey)) === "true";
+  } catch (_error) {
+    // Use the default when browser storage is unavailable.
+  }
+
+  function updateMetricExpansion() {
+    if (!expansionToggle || !weatherMetricGrid) return;
+    const columns = Number(getComputedStyle(weatherMetricGrid).getPropertyValue("--metric-columns"));
+    const cards = weatherMetricGrid.querySelectorAll(".weather-metric-card");
+    cards.forEach((card, index) => {
+      card.hidden = !metricsExpanded && index >= columns;
+    });
+    expansionToggle.hidden = cards.length <= columns;
+    expansionToggle.setAttribute("aria-expanded", String(metricsExpanded));
+    expansionToggle.setAttribute("aria-label", metricsExpanded ? t("Show fewer weather sensor metrics") : t("Show all weather sensor metrics"));
+    expansionToggle.querySelector("span").textContent = metricsExpanded ? "▼" : "▶";
+  }
+
+  expansionToggle?.addEventListener("click", () => {
+    metricsExpanded = !metricsExpanded;
+    updateMetricExpansion();
+    try {
+      window.localStorage.setItem(expansionStorageKey, String(metricsExpanded));
+    } catch (_error) {
+      // The expansion state still lasts until the page closes.
+    }
+  });
+  window.addEventListener("resize", updateMetricExpansion);
+
   async function loadWeatherHistory() {
-    const section = document.querySelector("[data-weather-history]");
-    const grid = document.querySelector("[data-weather-metric-grid]");
-    const expansionToggle = section?.querySelector("[data-toggle-weather-metrics]");
-    if (!section || !grid) return;
+    if (!weatherMetricGrid) return;
     try {
       const response = await fetch(stationUrl("/api/metrics/24h"), {cache: "no-store"});
       if (!response.ok) throw new Error("history unavailable");
       const payload = await response.json();
       const metrics = Array.isArray(payload.metrics) ? payload.metrics : [];
-      grid.replaceChildren();
+      weatherMetricGrid.replaceChildren();
       if (!metrics.length) {
         const empty = document.createElement("p");
         empty.className = "metric-loading";
         empty.textContent = t("No valid sensor readings have been stored in the last 24 hours.");
-        grid.append(empty);
+        weatherMetricGrid.append(empty);
+        updateMetricExpansion();
         return;
       }
-      const timezoneName = payload.timezone || section.dataset.timezone || "UTC";
+      const timezoneName = payload.timezone || weatherHistory.dataset.timezone || "UTC";
       metrics.forEach((metric) => {
-        grid.append(createMetricCard({...metric, label: t(metric.label)}, payload.generated_at, timezoneName));
+        weatherMetricGrid.append(createMetricCard({...metric, label: t(metric.label)}, payload.generated_at, timezoneName));
       });
-      const cards = Array.from(grid.querySelectorAll(".weather-metric-card"));
-      const expansionStorageKey = "caelus.weatherMetricsExpanded";
-      const storedExpansionState = () => {
-        try {
-          return window.localStorage.getItem(expansionStorageKey) === "true";
-        } catch (_error) {
-          return expansionToggle?.getAttribute("aria-expanded") === "true";
-        }
-      };
-      const storeExpansionState = (expanded) => {
-        try {
-          window.localStorage.setItem(expansionStorageKey, String(expanded));
-        } catch (_error) {
-          // The state still lasts until the page closes when storage is unavailable.
-        }
-      };
-      const setExpanded = (expanded) => {
-        cards.forEach((card, index) => {
-          card.hidden = !expanded && index >= 4;
-        });
-        if (!expansionToggle) return;
-        expansionToggle.setAttribute("aria-expanded", String(expanded));
-        expansionToggle.setAttribute("aria-label", expanded ? t("Show fewer weather sensor metrics") : t("Show all weather sensor metrics"));
-        const icon = expansionToggle.querySelector("span");
-        if (icon) icon.textContent = expanded ? "▼" : "▶";
-      };
-      if (expansionToggle && cards.length > 4) {
-        expansionToggle.hidden = false;
-        expansionToggle.onclick = () => {
-          const expanded = expansionToggle.getAttribute("aria-expanded") !== "true";
-          setExpanded(expanded);
-          storeExpansionState(expanded);
-        };
-        setExpanded(storedExpansionState());
-      } else if (expansionToggle) {
-        expansionToggle.hidden = true;
-      }
     } catch (_error) {
-      grid.replaceChildren();
       const error = document.createElement("p");
       error.className = "metric-loading metric-error";
       error.textContent = t("The 24-hour weather history could not be loaded.");
-      grid.append(error);
+      weatherMetricGrid.replaceChildren(error);
     }
+    updateMetricExpansion();
   }
 
   loadWeatherHistory();
@@ -2716,6 +2729,7 @@ function displayClock(value, fallback) {
     const online = status?.enabled === true && status?.state === "online";
     indicator.classList.toggle("is-online", online);
     label.textContent = online ? t("Online") : status?.state === "offline" ? t("Offline") : t("Standing by");
+    indicator.title = label.textContent;
   }
 
   async function refreshSensorOnlineStatus() {

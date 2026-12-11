@@ -17,6 +17,9 @@
   {% set active_metric_display = station_metric_display[metric_station_key] %}
   <body class="{% if settings.theme.startswith('custom:') %}theme-custom{% else %}theme-{{ settings.theme }}{% endif %}" data-theme-selection="{{ settings.theme }}" data-metric-tile-style="{{ active_metric_display.tile_style }}" data-station-timezone="{{ settings.timezone }}" data-station-key="{{ active_station | default('') }}" data-poll-interval-seconds="{{ station_interval | default(settings.poll_interval_seconds) }}"{% if active_theme_style %} style="{{ active_theme_style }}"{% endif %}>
     {% macro reading(value, suffix='') -%}{{ locale.number(value) if value is not none else '—' }}{{ suffix if value is not none else '' }}{%- endmacro %}
+    {% macro metric_arrangement_icon(size) -%}
+      <svg width="{{ size }}" height="{{ size }}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18M3 12h18M9 6l3-3 3 3m-6 12 3 3 3-3M6 9l-3 3 3 3m12-6 3 3-3 3"/></svg>
+    {%- endmacro %}
     {% set metric_display = settings.unit_system == 'metric' %}
     {% set absolute_usb = active_station in ('acurite_usb', 'wmr100_usb') and settings.altitude_m is none %}
     {% set pressure_field = ('absolute_pressure' if active_station == 'wmr100_usb' else 'indoor_absolute_pressure') if absolute_usb else 'pressure' %}
@@ -249,7 +252,15 @@
 
       <section class="weather-history" id="weather-history" aria-labelledby="weatherHistoryTitle" data-weather-history data-timezone="{{ settings.timezone }}">
         <div class="weather-history-heading">
-          <div><p class="eyebrow">{{ t('Weather station history') }}</p><h2 id="weatherHistoryTitle"><button class="metric-expansion-toggle" type="button" data-toggle-weather-metrics aria-expanded="false" aria-controls="weatherMetricGrid" aria-label="{{ t('Show all weather sensor metrics') }}" hidden><span aria-hidden="true">▶</span></button><span>{% if active_station %}{{ t('{station} · 24-hour sensor metrics', station=t(active_station_name)) }}{% else %}{{ t('24-hour sensor metrics') }}{% endif %}</span><span class="sensor-online-status" data-sensor-online-status role="status"><span class="status-dot" aria-hidden="true"></span><span data-sensor-online-label>{{ t('Checking') }}</span></span></h2></div>
+          <div>
+            <p class="eyebrow">{{ t('Weather station history') }}</p>
+            <div class="weather-history-title-row">
+              <button class="metric-history-control" type="button" data-toggle-weather-metrics aria-expanded="false" aria-controls="weatherMetricGrid" aria-label="{{ t('Show all weather sensor metrics') }}" hidden><span aria-hidden="true">▶</span></button>
+              <span class="sensor-online-status" data-sensor-online-status role="status" title="{{ t('Checking') }}"><span class="status-dot" aria-hidden="true"></span><span class="visually-hidden" data-sensor-online-label>{{ t('Checking') }}</span></span>
+              <h2 id="weatherHistoryTitle">{% if active_station %}{{ t('{station} · 24-hour sensor metrics', station=t(active_station_name)) }}{% else %}{{ t('24-hour sensor metrics') }}{% endif %}</h2>
+              <button class="metric-history-control" type="button" data-open-metric-arrangement aria-haspopup="dialog" aria-controls="settingsDialog" aria-label="{{ t('Rearrange metric tiles') }}" title="{{ t('Rearrange metric tiles') }}">{{ metric_arrangement_icon(18) }}</button>
+            </div>
+          </div>
         </div>
         <div class="weather-metric-grid" id="weatherMetricGrid" data-weather-metric-grid aria-live="polite">
           <p class="metric-loading">{{ t('Loading 24-hour weather sensor history…') }}</p>
@@ -434,7 +445,7 @@
                             <div class="metric-style-heading">
                               <label for="metric-style-{{ metric.key }}">{{ t(metric.label) }}</label>
                               <button type="button" class="metric-order-handle" aria-label="{{ t('Move {metric}', metric=t(metric.label)) }}" aria-describedby="metricOrderHint" disabled>
-                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18M3 12h18M9 6l3-3 3 3m-6 12 3 3 3-3M6 9l-3 3 3 3m12-6 3 3-3 3"/></svg>
+                                {{ metric_arrangement_icon(14) }}
                               </button>
                             </div>
                             <select id="metric-style-{{ metric.key }}" data-metric-style-key="{{ metric.key }}">
