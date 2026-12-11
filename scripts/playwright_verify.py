@@ -114,9 +114,14 @@ def verify_dashboard(page: Page, base_url: str) -> None:
     expect(page.locator("[data-today-forecast] h2")).to_have_text(
         re.compile(r"^Forecast for [A-Z][a-z]+, [A-Z][a-z]+ \d{1,2} \d{4}$")
     )
-    expect(page.locator(".forecast-headline")).to_have_text("Clear early, partly cloudy late")
+    expect(page.locator(".forecast-headline")).to_have_text("Clear")
+    expect(page.locator(".forecast-main-icon")).to_have_attribute("src", re.compile(r"/sunny\.svg\?"))
     expect(page.locator(".forecast-synopsis")).to_contain_text("NWS · original units")
+    range_label = page.locator(".forecast-range-label:has(+ .forecast-ranges)")
+    expect(range_label).to_have_text("Forecast from Midnight")
+    expect(range_label).to_have_css("font-weight", "700")
     expect(page.locator(".forecast-history-label")).to_have_text("Historical Min, Max, Avg 1991–2026 for 18-Sep")
+    expect(page.locator(".forecast-history-label")).to_have_css("font-weight", "700")
     expect(page.locator('[data-history-value="temperature_c"]')).to_have_text("Min 50.0°F (1995) Max 86.0°F (2012) Avg 66.0°F")
     expect(page.locator('[data-history-value="rain_mm"]')).to_have_text("Min 0.00 in (1995) Max 1.00 in (2012) Avg 0.08 in")
     expect(page.locator(".forecast-hour-feels_like").first).to_have_text("FL 38°F")
@@ -1070,6 +1075,7 @@ def run_browser_check(base_url: str) -> None:
         try:
             verify_dashboard(page, base_url)
             verify_severe_weather(page)
+            verify_current_forecast(context.new_page(), base_url)
             verify_station_footer(context.new_page(), base_url)
             verify_station_connections(context.new_page(), base_url)
             language_checks = {
@@ -1192,6 +1198,27 @@ def verify_language_preferences(page: Page, base_url: str, messages: dict[str, s
     expect(original).to_be_visible()
 
 
+def verify_current_forecast(page: Page, base_url: str) -> None:
+    """Check day and night periods advance on an open dashboard without a reload."""
+    page.route("https://embed.windy.com/**", lambda route: route.abort())
+    page.clock.install(time=datetime.now(timezone.utc))
+    page.goto(base_url, wait_until="domcontentloaded")
+    headline = page.locator(".forecast-headline")
+    icon = page.locator(".forecast-main-icon")
+    expect(headline).to_have_text("Clear")
+    expect(icon).to_have_attribute("src", re.compile(r"/sunny\.svg\?"))
+    page.locator("[data-open-settings]").click()
+    expect(page.locator("#settingsDialog")).to_be_visible()
+    for index, condition, glyph in ((2, "Mostly clear", "clear-night"), (3, "Partly cloudy", "partly-cloudy")):
+        starts_at = int(page.locator(f'[data-hourly-index="{index}"]').get_attribute("data-forecast-start"))
+        page.clock.fast_forward(starts_at - page.evaluate("Date.now()") + 2000)
+        expect(headline).to_have_text(condition)
+        expect(icon).to_have_attribute("alt", condition)
+        expect(icon).to_have_attribute("src", re.compile(rf"/{glyph}\.svg\?"))
+        expect(page.locator("#settingsDialog")).to_be_visible()
+    page.close()
+
+
 def verify_station_footer(page: Page, base_url: str) -> None:
     """Exercise battery and observation timestamp refreshes at desktop and phone widths."""
     status = {"enabled": True, "state": "online", "station": {"reporting": True, "battery_status": "OK"}}
@@ -1212,26 +1239,31 @@ def verify_station_footer(page: Page, base_url: str) -> None:
     footer = page.locator(".readings-footer")
     expect(page.locator(".readings-heading [data-station-picker]")).to_be_visible()
     expect(footer.locator("[data-station-picker]")).to_have_count(0)
+    expect(footer.locator(".reading-timestamp > span").first).to_have_text("Last Reading")
     expect(footer.locator("[data-observation-status]")).to_have_text("Oct 28, 2026 · 6:05 AM")
-    expect(footer.locator("[data-battery-status]")).to_have_attribute("aria-label", "Battery Status OK")
-    expect(footer.locator("[data-battery-status]")).to_have_text("Battery Status")
+    expect(footer.locator("[data-battery-status]")).to_have_attribute("aria-label", "Battery Status Ok")
+    expect(footer.locator(".battery-status > span").first).to_have_text("Battery Status")
+    expect(footer.locator("[data-battery-label]:has(+ .battery-icon)")).to_have_text("Ok")
     expect(footer.locator(".battery-icon")).to_have_css("color", "rgb(39, 156, 72)")
     for width in (1440, 390, 320):
         page.set_viewport_size({"width": width, "height": 1200})
         expect(footer).to_be_visible()
         bounds = footer.bounding_box()
         assert bounds and bounds["x"] >= 0 and bounds["x"] + bounds["width"] <= width
+        for selector in (".reading-timestamp", ".battery-status"):
+            label, value = footer.locator(f"{selector} > span").all()
+            assert label.bounding_box()["y"] < value.bounding_box()["y"]
         footer.screenshot(path=RESULTS / f"station-footer-{width}.png")
         derived = page.locator(".derived-temperatures")
         expect(derived).to_be_visible()
         bounds = derived.bounding_box()
         assert bounds and bounds["x"] >= 0 and bounds["x"] + bounds["width"] <= width
         page.locator(".readings-panel").screenshot(path=RESULTS / f"derived-temperatures-{width}.png")
-    for reporting, battery in ((True, "LOW"), (False, "UNKNOWN"), (True, "OK")):
+    for reporting, battery, label in ((True, "LOW", "Replace"), (False, "UNKNOWN", "Unknown"), (True, "OK", "Ok")):
         status["station"] = {"reporting": reporting, "battery_status": battery}
         page.clock.fast_forward(301_000)
-        expect(footer.locator("[data-battery-status]")).to_have_attribute("aria-label", f"Battery Status {battery}")
-        expect(footer.locator("[data-battery-status]")).to_have_text("Battery Status")
+        expect(footer.locator("[data-battery-status]")).to_have_attribute("aria-label", f"Battery Status {label}")
+        expect(footer.locator("[data-battery-label]")).to_have_text(label)
         colors = {"OK": "rgb(39, 156, 72)", "LOW": "rgb(211, 47, 47)", "UNKNOWN": "rgb(128, 128, 128)"}
         expect(footer.locator(".battery-icon")).to_have_css("color", colors[battery])
 

@@ -21,7 +21,7 @@ from caelus.wmr100 import MODELS as WMR100_MODELS
 from caelus.davis import BAUD_RATES as DAVIS_BAUD_RATES
 from caelus.astronomy import astronomy_context
 from caelus.data_logger import DataLogger
-from caelus.forecast import build_decisions, normalize_forecast_provider
+from caelus.forecast import build_decisions, forecast_hour_bounds, normalize_forecast_provider
 from caelus.gateway import EcowittGatewayError
 from caelus.station import EcowittStationSetup, save_settings_changes
 from caelus.observations import METRIC_UNITS
@@ -197,7 +197,15 @@ def register_routes(app: FastAPI) -> None:
             else {"ok": False, "provider": settings.forecast_provider, "hours": []}
         )
         moon = await asyncio.to_thread(astronomy_context, settings)
-        dashboard_date = datetime.fromisoformat(moon["updated_at"]).astimezone(ZoneInfo(settings.timezone)).date()
+        zone = ZoneInfo(settings.timezone)
+        dashboard_time = datetime.fromisoformat(moon["updated_at"]).astimezone(zone)
+        dashboard_ms = round(dashboard_time.timestamp() * 1000)
+        forecast_hours = [(hour, forecast_hour_bounds(hour, zone)) for hour in forecast.get("hours", [])]
+        current_forecast = max(
+            ((hour, bounds) for hour, bounds in forecast_hours if bounds and bounds[0] <= dashboard_ms < bounds[1]),
+            key=lambda period: period[1][0],
+            default=(None, None),
+        )[0]
         manager = theme_manager()
         custom_theme_styles = {
             image["selection"]: manager.style_attribute(
@@ -251,8 +259,10 @@ def register_routes(app: FastAPI) -> None:
                 ),
                 "csrf_token": app.state.csrf_token,
                 "moon": moon,
-                "dashboard_date": dashboard_date,
+                "dashboard_date": dashboard_time.date(),
                 "forecast": forecast,
+                "forecast_hours": forecast_hours,
+                "current_forecast": current_forecast,
                 "decisions": build_decisions(forecast),
                 "display_units": {
                     field: display_unit_for(field, settings.unit_system, settings.pressure_unit)

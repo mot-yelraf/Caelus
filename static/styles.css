@@ -380,12 +380,15 @@ html[dir="rtl"] .lunar-heading { grid-template-areas: "toggle date title" "statu
 .forecast-summary { display: grid; grid-template-columns: 3rem minmax(0, 1fr); align-items: center; gap: 0.75rem; padding: 0.45rem 0; border-bottom: 1px solid var(--line); }
 .forecast-glyph { display: block; object-fit: contain; flex-shrink: 0; }
 .forecast-main-icon { width: 2.6rem; height: 2.6rem; margin: auto; }
+.forecast-main-icon[hidden] { display: none; }
+.forecast-summary-content { grid-column: 2; }
 .forecast-ranges { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.5rem; }
 .forecast-headline { margin: 0.35rem 0 0; font-size: 0.87rem; font-weight: 650; }
 .forecast-synopsis { margin: 0.45rem 0 0; font-size: 0.7rem; line-height: 1.4; overflow-wrap: anywhere; }
 .forecast-ranges > span { color: var(--muted); font-size: 0.62rem; text-align: center; }
 .forecast-history { margin-top: 0.3rem; }
-.forecast-history-label { display: block; margin-bottom: 0.25rem; color: var(--muted); font-size: 0.58rem; text-align: center; text-decoration: none; }
+.forecast-range-label, .forecast-history-label { margin: 0 0 0.25rem; color: var(--muted); font-size: 0.58rem; font-weight: 700; text-align: center; }
+.forecast-history-label { display: block; text-decoration: none; }
 .forecast-history-label:hover { text-decoration: underline; }
 .forecast-history .forecast-ranges > span { white-space: pre-line; color: var(--ink); font-size: 0.58rem; }
 .forecast-summary strong { display: block; color: var(--ink); font: 700 0.8rem var(--font-body, sans-serif); }
@@ -999,8 +1002,10 @@ dialog, .glass-card, .metric-loading { border-radius: 1rem; }
 
 /* Current station health, aligned with the readings card's metric grid. */
 .readings-panel { display: flex; flex-direction: column; }
-.readings-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; margin-top: auto; padding: 1rem 0.45rem 0; color: var(--muted); font-size: 0.72rem; }
-.battery-status { display: inline-flex; align-items: center; gap: 0.5rem; margin-left: auto; }
+.readings-footer { display: flex; flex-wrap: wrap; align-items: start; justify-content: space-between; gap: 0.5rem 1rem; margin-top: auto; padding: 1rem 0.45rem 0; color: var(--muted); font-size: 0.72rem; }
+.reading-timestamp, .battery-status { display: grid; gap: 0.2rem; }
+.battery-status { justify-items: end; margin-inline-start: auto; }
+.battery-indicator { display: flex; align-items: center; gap: 0.4rem; }
 .battery-icon { width: 1.8rem; height: 1.1rem; color: #808080; }
 .battery-outline { fill: none; stroke: currentColor; stroke-width: 2; }
 .battery-fill { fill: currentColor; }

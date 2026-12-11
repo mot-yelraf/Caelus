@@ -110,6 +110,18 @@ def _parse_time(value: Any) -> datetime | None:
         return None
 
 
+def forecast_hour_bounds(hour: dict[str, Any], zone: ZoneInfo) -> tuple[int, int] | None:
+    """Return a forecast period's start and exclusive end in Unix milliseconds."""
+    start = _parse_time(hour.get("time"))
+    if start is None:
+        return None
+    if start.tzinfo is None:
+        start = start.replace(tzinfo=zone)
+    start_ms = round(start.timestamp() * 1000)
+    duration = max(0.01, _safe_float(hour.get("duration_hours")) or 1)
+    return start_ms, start_ms + round(duration * 3_600_000)
+
+
 def _condition_icon_key(text: object) -> str:
     """Return a font-independent icon name for the weather forecast UI."""
     value = str(text or "").lower()
